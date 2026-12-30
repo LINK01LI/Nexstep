@@ -1,1 +1,0 @@
-"""Pluggable job source adapters."""

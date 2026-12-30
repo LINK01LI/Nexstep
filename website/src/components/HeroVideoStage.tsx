@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { Play, Pause, Volume2, VolumeX, ExternalLink } from 'lucide-react';
 import { VIDEO_CHAPTERS } from '../content/showcase';
+import { INSTALLER_URL } from '../downloads';
 
 export function HeroVideoStage() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -101,7 +102,7 @@ export function HeroVideoStage() {
                 {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
               </button>
               <a
-                href="https://github.com/LINK01LI/Nexstep/releases/latest"
+                href={INSTALLER_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="hidden items-center gap-1 whitespace-nowrap text-xs font-semibold text-blue-400 hover:text-blue-300 sm:inline-flex"

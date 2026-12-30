@@ -105,6 +105,25 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
     )
 
 
+def test_official_website_has_one_direct_installer_download() -> None:
+    root = _repo_root()
+    links = (root / "website" / "src" / "downloads.ts").read_text(encoding="utf-8")
+    assert "LATEST_TAG = 'v1.5.0'" in links
+    assert "/releases/download/v1.5.0/Nexstep-Setup-1.5.0.exe" in links
+    assert "/releases/tag/v1.5.0-assets" in links
+
+    app = (root / "website" / "src" / "App.tsx").read_text(encoding="utf-8")
+    video = (root / "website" / "src" / "components" / "HeroVideoStage.tsx").read_text(encoding="utf-8")
+    assert "href={INSTALLER_URL}" in app
+    assert "href={INSTALLER_URL}" in video
+    assert "releases/latest" not in app + video
+    assert "便携" not in app
+    assert "md:grid-cols-3" not in app[app.index('id="download"'):]
+    assert "latest.yml" not in app + video
+    assert "SHA256SUMS.txt" not in app + video
+    assert "5 套简历模板" in app
+
+
 def test_ci_and_readme_install_update_contracts() -> None:
     root = _repo_root()
     ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
