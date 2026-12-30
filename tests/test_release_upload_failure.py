@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from scripts.prune_github_releases import (
-    AssetDeletion,
-    AssetUpload,
-    GitHubClient,
-)
+from test_release_cleanup import prune
+
+AssetDeletion = prune.AssetDeletion
+AssetUpload = prune.AssetUpload
+GitHubClient = prune.GitHubClient
 
 
 def test_upload_failure_does_not_continue_to_installer_cleanup(monkeypatch) -> None:
