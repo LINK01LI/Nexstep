@@ -13,7 +13,7 @@ export function WorkspaceDock() {
           六大独立空间工作区，覆盖求职完整闭环
         </h2>
         <p className="mt-3 text-base text-slate-400">
-          以下画面均截取自 Nexstep v1.4.2 脱敏示范环境实机界面，点击下方工作区即可实时切换查看。
+          以下画面截取自 Nexstep 脱敏示范环境的功能界面，点击下方工作区即可实时切换查看。
         </p>
       </div>
 

@@ -126,6 +126,15 @@ def test_official_website_has_one_direct_installer_download() -> None:
     assert "latest.yml" not in app + video
     assert "SHA256SUMS.txt" not in app + video
     assert "5 套简历模板" in app
+    visible_sources = app + video + (root / "website" / "src" / "components" / "WorkspaceDock.tsx").read_text(encoding="utf-8") + (root / "website" / "src" / "components" / "TemplateShowcase.tsx").read_text(encoding="utf-8")
+    assert "v1.4.2" not in visible_sources
+    assert "4 套单页 A4 模板" not in visible_sources
+    assert "5 套单页 A4 模板" in visible_sources
+    assert "Nexstep 功能演示（40 秒）" in video
+    template_content = (root / "website" / "src" / "content" / "showcase.ts").read_text(encoding="utf-8")
+    template_array = template_content.split("export const RESUME_TEMPLATES", 1)[1].split("export interface WorkspaceItem", 1)[0]
+    assert template_array.count("id: '") == 5
+    assert "底稿蓝 · 财会 ATS" in template_content
     index = (root / "website" / "index.html").read_text(encoding="utf-8")
     assert "5 套单页 A4" in index
     assert "4 套单页 A4" not in index

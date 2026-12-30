@@ -23,7 +23,7 @@ export function TemplateShowcase() {
       <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
         <div className="max-w-2xl">
           <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            4 套单页 A4 模板，所见即所得实时切换
+            5 套单页 A4 模板，所见即所得实时切换
           </h2>
           <p className="mt-3 text-base text-slate-400">
             告别 AI 乱改排版导致的「两页半尴尬溢页」与满屏散乱关键词。点击切换模板样式或试看技能自动归纳效果。
@@ -108,7 +108,20 @@ export function TemplateShowcase() {
               transition={{ duration: 0.22 }}
               className="w-full max-w-[540px] overflow-hidden rounded-xl bg-white text-slate-900 shadow-2xl"
             >
-              {selected === 'obsidian' ? (
+              {selected === 'ledger' ? (
+                <div className="px-5 py-4 text-[#17324D]">
+                  <div className="border-b-2 border-[#17324D] pb-3">
+                    <div className="text-lg font-bold">张会计（示例档案）</div>
+                    <div className="mt-1 text-[10px] text-slate-600">求职目标：财务培训生 / 审计助理 · demo@example.com</div>
+                  </div>
+                  <div className="mt-3 space-y-3 text-[10.5px] leading-snug text-slate-700">
+                    <div><strong>教育背景</strong><p className="mt-1">示例财经大学 · 会计学本科（2027 届）· 主修财务会计、审计与税法</p></div>
+                    <div><strong>实习与项目</strong><p className="mt-1">• 示例企业财务共享中心：协助费用凭证整理、银行流水核对与月度台账归档。</p><p className="mt-1">• 费用复核自动化练习（附 Demo）：以 Excel 透视表整理脱敏示例数据，提升核对效率。</p></div>
+                    <div><strong>证书与技能</strong><p className="mt-1">初级会计专业技术资格（示例） · Excel 数据处理 · 用友 / 金蝶课程实践</p></div>
+                  </div>
+                </div>
+              ) : selected === 'obsidian' ? (
+
                 <div className="grid grid-cols-[175px_1fr] text-[11px] leading-snug">
                   <div className="bg-zinc-900 p-4 text-zinc-100">
                     <div className="text-base font-extrabold tracking-tight">张三（示例）</div>
@@ -172,78 +185,15 @@ export function TemplateShowcase() {
                   </div>
                 </div>
               ) : (
-                <div className="text-[11px] leading-snug">
-                  {/* Top Header by Template */}
+                <div className="px-5 py-4 text-[11px] leading-snug text-slate-700">
                   {selected === 'banner' ? (
-                    <div className="bg-gradient-to-r from-slate-900 to-blue-800 px-5 py-4 text-white">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-lg font-extrabold">张三（示例档案）</span>
-                        <span className="text-[10px] text-blue-200">求职目标：商业数据分析 / 产品运营</span>
-                      </div>
-                      <div className="mt-1 text-[10px] text-slate-200">
-                        北京大学 · 信息管理与信息系统（2026 届） · demo@example.com
-                      </div>
-                    </div>
+                    <div className="-mx-5 -mt-4 bg-gradient-to-r from-slate-900 to-blue-800 px-5 py-4 text-white"><strong className="text-lg">张三（示例档案）</strong><p className="mt-1 text-[10px] text-blue-200">商业数据分析 / 产品运营 · demo@example.com</p></div>
                   ) : selected === 'classic' ? (
-                    <div className="border-t-4 border-blue-900 px-5 pt-4 pb-2.5">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-lg font-extrabold text-slate-900">张三（示例档案）</span>
-                        <span className="text-[10px] font-semibold text-blue-900">综合管理管培生定制页</span>
-                      </div>
-                      <div className="mt-1 border-b border-blue-900/40 pb-2 text-[10px] text-slate-600">
-                        北京大学 | 信息管理与信息系统（本科） | 北京 / 上海 | demo@example.com
-                      </div>
-                    </div>
+                    <div className="border-t-4 border-blue-900 pb-3 text-blue-950"><strong className="text-lg">张三（示例档案）</strong><p className="mt-1 text-[10px]">综合管理管培生定制页 · 北京大学</p></div>
                   ) : (
-                    <div className="border-b border-slate-200 px-5 py-4 text-center">
-                      <div className="text-lg font-bold tracking-wide text-slate-900">张三（示例）</div>
-                      <div className="mt-1 text-[10px] text-slate-500">
-                        北京大学 · 信息管理与信息系统 · CET-6（586）· demo@example.com
-                      </div>
-                    </div>
+                    <div className="border-b border-slate-200 pb-3 text-center"><strong className="text-lg">张三（示例档案）</strong><p className="mt-1 text-[10px] text-slate-500">北京大学 · 信息管理与信息系统 · demo@example.com</p></div>
                   )}
-
-                  {/* Unified Clean Body */}
-                  <div className="space-y-3 p-5 pt-3 text-[10.5px] text-slate-700">
-                    <div>
-                      <div className="font-bold text-slate-900">
-                        {selected === 'classic' ? '一、教育背景与核心能力' : '教育背景'}
-                      </div>
-                      <p className="mt-0.5">
-                        北京大学 · 信息管理与信息系统本科（2022.09 - 2026.06）· 主修统计学、数据库与商业分析
-                      </p>
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900">
-                        {selected === 'classic' ? '二、实习与项目经历' : '精选经历'}
-                      </div>
-                      <p className="mt-0.5">
-                        • <strong>星河数据研究小组</strong>：搭建留存漏斗看板，清洗 50,000+ 行日志，报表效率提升 60%。
-                      </p>
-                      <p className="mt-0.5">
-                        • <strong>自动化异常预警项目</strong>（附在线 Demo）：利用 Pandas + SQL 自动定位异常节点，节省 70% 人工耗时。
-                      </p>
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900">
-                        {selected === 'classic' ? '三、专业技能总结' : '专业技能'}
-                      </div>
-                      {compactSkills ? (
-                        <div className="mt-1 space-y-0.5 text-[10px] text-slate-600">
-                          {groupedSkills.map((g) => (
-                            <div key={g.cat}>
-                              <span className="font-semibold text-slate-800">{g.cat}：</span>
-                              {g.items}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                          {rawSkills}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  <div className="mt-4 space-y-4"><div><strong className="text-slate-900">教育背景</strong><p className="mt-1">北京大学 · 信息管理与信息系统本科（2026 届）· 主修统计学、数据库与商业分析</p></div><div><strong className="text-slate-900">精选实习与项目</strong><p className="mt-1">• 星河数据研究小组：搭建留存漏斗看板，清洗 50,000+ 行日志，定位转化异常。</p><p className="mt-1">• 自动化异常预警项目（附 Demo）：利用 Pandas + SQL 辅助定位异常节点。</p></div><div><strong className="text-slate-900">专业技能</strong><p className="mt-1">Python / SQL / Excel 透视表 / Tableau · 数据分析 / 需求拆解</p></div></div>
                 </div>
               )}
             </motion.div>

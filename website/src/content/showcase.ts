@@ -13,7 +13,7 @@ export const VIDEO_CHAPTERS: VideoChapter[] = [
   { label: '零门槛与手机审阅', time: 28.2, desc: '阶跃星辰体验额度指引与 AES-256-GCM 跨端解密' },
 ];
 
-export type TemplateId = 'obsidian' | 'classic' | 'banner' | 'minimal';
+export type TemplateId = 'obsidian' | 'classic' | 'banner' | 'minimal' | 'ledger';
 
 export interface ResumeTemplateSpec {
   id: TemplateId;
@@ -57,6 +57,14 @@ export const RESUME_TEMPLATES: ResumeTemplateSpec[] = [
     accentHex: '#F59E0B',
     features: ['高信息密度严谨排布', '严格 1122px 单页不溢出', '支持所见即所得直接微调'],
   },
+  {
+    id: 'ledger',
+    name: '底稿蓝 · 财会 ATS',
+    audience: '会计 / 审计 / 财务培训生与财务管培生',
+    summary: '克制的底稿蓝标题与标准单栏结构，优先展示教育、财会实习、证书和项目成果，便于 ATS 解析与 HR 快速审阅。',
+    accentHex: '#17324D',
+    features: ['标准单栏 ATS 友好结构', '默认不放照片、突出证书与实习', '严格单页 A4、保留项目链接'],
+  },
 ];
 
 export interface WorkspaceItem {
@@ -74,7 +82,7 @@ export const WORKSPACES: WorkspaceItem[] = [
     id: 'review',
     tab: '单页简历审阅台',
     title: 'WYSIWYG 单页简历审阅台与反幻觉透镜',
-    desc: '默认打开待审岗位，支持按地区筛选与关键词搜索。左侧直接像 Word 一样点字改简历，支持 4 套模板切换、撤销重做、母版 Diff 对比回滚与严格 1:1 单页 A4 PDF 导出。',
+    desc: '默认打开待审岗位，支持按地区筛选与关键词搜索。左侧直接像 Word 一样点字改简历，支持 5 套模板切换、撤销重做、母版 Diff 对比回滚与严格 1:1 单页 A4 PDF 导出。',
     points: [
       '确定性反幻觉核验引擎拦截母版外虚构数字与未取得证书',
       '自动将 20+ 杂乱技能词条归纳为 4 行专业分类，保留项目 Demo 链接',

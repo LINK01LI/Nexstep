@@ -82,7 +82,7 @@ export function HeroVideoStage() {
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
             </div>
             <div className="truncate text-xs font-semibold text-slate-400">
-              Nexstep v1.4.2 实机全景演示（40 秒）
+              Nexstep 功能演示（40 秒）
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <button
