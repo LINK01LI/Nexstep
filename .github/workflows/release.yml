@@ -188,6 +188,14 @@ jobs:
             throw "Missing update metadata: desktop/dist/$blockmapName"
           }
           Write-Host "Verified single canonical installer and update metadata: $expectedName"
+      - name: Verify embedded Nexstep executable icon
+        shell: pwsh
+        run: |
+          python tests/test_windows_icon.py `
+            desktop/dist/win-unpacked/Nexstep.exe `
+            desktop/assets/icon.ico `
+            desktop/dist/nexstep-embedded-icon.ico
+          Remove-Item -LiteralPath desktop/dist/nexstep-embedded-icon.ico
       - name: Package optional Edge/Chrome companion extension (not an installer)
         shell: pwsh
         run: |
@@ -284,6 +292,8 @@ jobs:
 
           """
           original = str(release.get("body") or "").strip()
+          if tag == "v1.5.1":
+              original = "- 修复 Windows 安装后桌面快捷方式使用 Electron 默认图标的问题，改用 Nexstep 当前品牌图标。\n- 发布流程新增真实 EXE 内嵌 ICO 七尺寸校验。\n\n" + original
           Path("release-body.md").write_text(header + original + "\n", encoding="utf-8")
           subprocess.run([
               "gh", "release", "edit", tag, "--repo", repo,

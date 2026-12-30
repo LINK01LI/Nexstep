@@ -6,12 +6,12 @@
   </p>
   <p>
     <a href="https://link01li.github.io/Nexstep/"><img src="https://img.shields.io/badge/Website-在线展示官网与视频-7c3aed?style=for-the-badge" alt="Official Showcase Website" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.5.0/Nexstep-Setup-1.5.0.exe"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases/tag/v1.5.0-assets"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.5.1/Nexstep-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/tag/v1.5.1-assets"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
     <a href="https://github.com/LINK01LI/Nexstep/issues"><img src="https://img.shields.io/badge/Feedback-功能许愿池-f59e0b?style=for-the-badge" alt="Feature Requests & Issues" /></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.5.0-121317?style=flat-square" alt="Version v1.5.0" />
+    <img src="https://img.shields.io/badge/Version-v1.5.1-121317?style=flat-square" alt="Version v1.5.1" />
     <img src="https://img.shields.io/badge/Desktop-Electron%20%2B%20FastAPI-2e1065?style=flat-square" alt="Electron + FastAPI" />
     <img src="https://img.shields.io/badge/Zero%20Key-采岗%2F初筛%2F排版全免费-059669?style=flat-square" alt="Zero Key Ready" />
     <img src="https://img.shields.io/badge/E2EE-AES--256--GCM-0f766e?style=flat-square" alt="AES-256-GCM" />
@@ -216,7 +216,7 @@ Job-auto/
 │   ├── main.js / preload.js / splash.html / build_backend.py
 │   └── package.json            # electron-builder Windows NSIS 经典安装向导打包定义
 ├── extensions/
-│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.5.0：采岗采集 + 辅助预填）
+│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.5.1：采岗采集 + 辅助预填）
 ├── deploy/
 │   └── cloudflare-worker/      # Cloudflare Workers 零知识加密中转脚本与部署指南
 ├── config/                     # 仅包含脱敏示例配置（user_config.example.yaml / extensions.example.yaml）

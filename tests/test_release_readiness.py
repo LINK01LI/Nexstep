@@ -41,11 +41,11 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
         (root / "extensions" / "job_auto_collector" / "manifest.json").read_text(encoding="utf-8")
     )
 
-    assert pkg_version == "1.5.0"
-    assert py_ver == "1.5.0"
-    assert desktop_pkg["version"] == "1.5.0"
-    assert frontend_pkg["version"] == "1.5.0"
-    assert ext_manifest["version"] == "1.5.0"
+    assert pkg_version == "1.5.1"
+    assert py_ver == "1.5.1"
+    assert desktop_pkg["version"] == "1.5.1"
+    assert frontend_pkg["version"] == "1.5.1"
+    assert ext_manifest["version"] == "1.5.1"
 
     workflow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "pytest -v" in workflow
@@ -108,9 +108,9 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
 def test_official_website_has_one_direct_installer_download() -> None:
     root = _repo_root()
     links = (root / "website" / "src" / "downloads.ts").read_text(encoding="utf-8")
-    assert "LATEST_TAG = 'v1.5.0'" in links
-    assert "/releases/download/v1.5.0/Nexstep-Setup-1.5.0.exe" in links
-    assert "/releases/tag/v1.5.0-assets" in links
+    assert "LATEST_TAG = 'v1.5.1'" in links
+    assert "/releases/download/v1.5.1/Nexstep-Setup-1.5.1.exe" in links
+    assert "/releases/tag/v1.5.1-assets" in links
 
     app = (root / "website" / "src" / "App.tsx").read_text(encoding="utf-8")
     video = (root / "website" / "src" / "components" / "HeroVideoStage.tsx").read_text(encoding="utf-8")

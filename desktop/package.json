@@ -1,6 +1,6 @@
 {
   "name": "job-auto-desktop",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "license": "SEE LICENSE IN ../LICENSE",
   "description": "下一站 · Nexstep Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
   "main": "main.js",
@@ -85,7 +85,7 @@
     ],
     "win": {
       "icon": "assets/icon.ico",
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
       "target": [
         "nsis"
       ]

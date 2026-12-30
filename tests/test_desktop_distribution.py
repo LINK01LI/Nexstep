@@ -33,6 +33,10 @@ def test_package_builds_single_nsis_installer_with_expected_artifact_name() -> N
     assert build["artifactName"] == "Nexstep-Setup-${version}.${ext}"
     assert "portable" not in json.dumps(build, ensure_ascii=False).lower()
     assert "portable" not in pkg["scripts"]["build"].lower()
+    assert build["win"]["icon"] == "assets/icon.ico"
+    assert build["win"]["signAndEditExecutable"] is True
+    ico = _desktop() / "assets" / "icon.ico"
+    assert ico.is_file() and ico.read_bytes()[:4] == b"\x00\x00\x01\x00"
     assert "nsis" in pkg["scripts"]["build"]
 
     nsis = build["nsis"]
