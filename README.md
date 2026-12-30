@@ -6,8 +6,8 @@
   </p>
   <p>
     <a href="https://link01li.github.io/Nexstep/"><img src="https://img.shields.io/badge/Website-在线展示官网与视频-7c3aed?style=for-the-badge" alt="Official Showcase Website" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.5.0/Nexstep-Setup-1.5.0.exe"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/tag/v1.5.0-assets"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
     <a href="https://github.com/LINK01LI/Nexstep/issues"><img src="https://img.shields.io/badge/Feedback-功能许愿池-f59e0b?style=for-the-badge" alt="Feature Requests & Issues" /></a>
   </p>
   <p>
@@ -111,7 +111,7 @@
 
 > **无需安装 Python、Node.js，也无需任何命令行或脚本**——桌面客户端与本地 AI 后端引擎已完整封装进单一的 Windows 安装包 `Nexstep-Setup-x.y.z.exe`。
 
-1. 前往本仓库的 **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)** 下载与稳定版本 tag 对应的唯一应用安装包（同页提供 `latest.yml`、`Nexstep-Setup-x.y.z.exe.blockmap` 更新元数据及 `SHA256SUMS.txt` 完整性校验文件）：
+1. 前往本仓库的 **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)**，在正式版页面点击醒目的安装包链接，或下载唯一的 `Nexstep-Setup-x.y.z.exe`。`latest.yml`、`.blockmap`、`SHA256SUMS.txt` 和扩展 ZIP 均放在对应的 `vx.y.z-assets` 技术资源预发布页，不与普通安装入口混排：
    - **`Nexstep-Setup-x.y.z.exe`**：唯一的 Windows 应用安装包，采用**经典安装向导**（非一键静默安装），可逐步点击「下一步」完成安装；在向导中**可选安装目录**，并可配置数据工作区及可选的 Edge 伴侣扩展；为避免提权后混淆其他 Windows 用户的数据，仅限为当前用户安装，不提供“为所有用户安装”选项；
    - **`Nexstep-Edge-Extension.zip`**（可选附属下载）：Edge / Chrome 伴侣扩展独立压缩包，**不是应用安装包**，不能替代 `Nexstep-Setup-x.y.z.exe` 启动桌面应用；仅在不想在安装向导中配置扩展时单独下载解压加载（详见 [扩展说明](extensions/job_auto_collector/README.md)）。
 2. 安装向导的数据工作区页面提供三种选择：**复用检测到的现有数据（默认）**、**新建独立工作区**，或**手动选择已有旧版数据目录的绝对路径**。复用检测仅检查固定标准位置（`%APPDATA%\Nexstep\workspace`、`%APPDATA%\Job-auto\workspace`、`%APPDATA%\job-auto-desktop\workspace`，以及安装目录旁的固定旧数据目录 `Job-auto-Data` / `Nexstep-Data` 等固定候选位置）；**安装向导不扫描磁盘、不读取文件内容、不复制/移动/删除任何数据**。安装时只写入非敏感路径指针 `data-root.txt`，首次启动会沿用所选目录中的数据；选择新建时只创建空工作区和标记。
@@ -152,7 +152,7 @@ cd desktop && npm install && npx electron-builder --win nsis --publish never
 
 1. **安装 Nexstep Edge 伴侣扩展（可选附属插件）**：
    - 方式 A（安装包内选择）：运行 `Nexstep-Setup-x.y.z.exe` 时在提示中选择「是」，安装程序会将插件复制到安装目录 `Nexstep-Edge-Extension`，并打开该目录与 `edge://extensions` 供你加载；
-   - 方式 B（GitHub 独立下载）：在 [GitHub Releases](https://github.com/LINK01LI/Nexstep/releases) 单独下载 `Nexstep-Edge-Extension.zip` 解压后，打开 `edge://extensions` 开启「开发人员模式」→ 点击「加载解压缩的扩展」选择解压目录即可。
+   - 方式 B（GitHub 独立下载）：在对应版本的 `vx.y.z-assets` [技术资源预发布页](https://github.com/LINK01LI/Nexstep/releases) 下载 `Nexstep-Edge-Extension.zip` 解压后，打开 `edge://extensions` 开启「开发人员模式」→ 点击「加载解压缩的扩展」选择解压目录即可。
 2. **开始采岗**：
    - 在 Nexstep 中启动本地服务后，在你常使用的 Edge 浏览器打开招聘网站搜索页/详情页，点击右上角 **Nexstep 伴侣扩展** 图标即可自动下拉/翻页采集并推送到本地工作区。
    - 也可使用公开校招源同步（`sync-campus` / `sync-public`）或手动导入单条 JD / 长招聘贴。

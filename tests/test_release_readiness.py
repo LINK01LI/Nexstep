@@ -55,10 +55,21 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
     assert "portable" not in workflow.lower()
     assert "*.exe" not in workflow
     assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe" in workflow
-    assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe.blockmap" in workflow
-    assert "latest.yml" in workflow
-    assert "Nexstep-Edge-Extension.zip" in workflow
-    assert "SHA256SUMS.txt" in workflow
+    main_upload = workflow[workflow.index("- name: Upload GitHub Release assets"):workflow.index("- name: Upload separate technical resource assets")]
+    technical_upload = workflow[workflow.index("- name: Upload separate technical resource assets"):workflow.index("- name: Prune obsolete release installer assets")]
+    assert main_upload.count("desktop/dist/") == 1
+    assert "latest.yml" not in main_upload
+    assert ".blockmap" not in main_upload
+    assert "SHA256SUMS.txt" not in main_upload
+    assert "Nexstep-Edge-Extension.zip" not in main_upload
+    for name in ("latest.yml", ".exe.blockmap", "Nexstep-Edge-Extension.zip", "SHA256SUMS.txt"):
+        assert name in technical_upload
+    assert "prerelease: true" in technical_upload
+    assert "${{ needs.prepare.outputs.tag }}-assets" in technical_upload
+    assert "generate_release_notes: true" in main_upload
+    assert "Write clear installer download entry" in workflow
+    assert "original = str(release.get(\"body\") or \"\").strip()" in workflow
+    assert "header + original" in workflow
     assert "Assert exactly one canonical Windows installer before upload" in workflow
     assert "scripts/prune_github_releases.py" in workflow
     assert "concurrency:" in workflow

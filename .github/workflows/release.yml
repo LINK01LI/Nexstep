@@ -249,11 +249,65 @@ jobs:
           name: Nexstep ${{ needs.prepare.outputs.tag }}
           files: |
             desktop/dist/Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe
+          generate_release_notes: true
+      - name: Write clear installer download entry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          tag = os.environ["RELEASE_TAG"]
+          version = os.environ["RELEASE_VERSION"]
+          repo = os.environ["REPOSITORY"]
+          release = json.loads(subprocess.check_output([
+              "gh", "api", f"repos/{repo}/releases/tags/{tag}",
+          ], text=True))
+          installer = f"Nexstep-Setup-{version}.exe"
+          download = f"https://github.com/{repo}/releases/download/{tag}/{installer}"
+          technical = f"https://github.com/{repo}/releases/tag/{tag}-assets"
+          header = f"""## 下载 Windows 安装包
+
+          **[点击下载 Nexstep {tag}（{installer}）]({download})**
+
+          普通使用者只需要上面这一个安装包。下载后双击，按安装向导操作即可。
+
+          更新元数据、校验和与可选扩展已移至[技术资源页]({technical})，普通使用者无需下载。
+
+          ---
+
+          """
+          original = str(release.get("body") or "").strip()
+          Path("release-body.md").write_text(header + original + "\n", encoding="utf-8")
+          subprocess.run([
+              "gh", "release", "edit", tag, "--repo", repo,
+              "--notes-file", "release-body.md",
+          ], check=True)
+          PY
+      - name: Upload separate technical resource assets
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}-assets
+          target_commitish: main
+          name: Nexstep ${{ needs.prepare.outputs.tag }} · 技术资源（普通用户无需下载）
+          prerelease: true
+          files: |
             desktop/dist/Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe.blockmap
             desktop/dist/latest.yml
             desktop/dist/Nexstep-Edge-Extension.zip
             desktop/dist/SHA256SUMS.txt
-          generate_release_notes: true
+          body: |
+            此页面仅供开发者核验 ${{ needs.prepare.outputs.tag }} 的更新元数据、完整性校验和可选扩展。
+
+            普通使用者请返回 [${{ needs.prepare.outputs.tag }} 正式版](https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }})，只需下载 Windows 安装 EXE。
       - name: Prune obsolete release installer assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
