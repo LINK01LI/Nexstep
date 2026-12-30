@@ -37,6 +37,7 @@ def test_package_builds_single_nsis_installer_with_expected_artifact_name() -> N
 
     nsis = build["nsis"]
     assert nsis["oneClick"] is False
+    assert nsis["perMachine"] is False
     assert nsis["allowToChangeInstallationDirectory"] is True
     assert nsis["include"] == "installer.nsh"
     assert nsis["uninstallDisplayName"] == "Nexstep"
@@ -63,6 +64,11 @@ def test_nsis_installer_page_and_safe_data_pointer_contract() -> None:
     # Current user's roaming/local AppData is read from the environment (independent of install mode).
     assert "ReadEnvStr $NexstepAppData APPDATA" in src
     assert "ReadEnvStr $NexstepLocalAppData LOCALAPPDATA" in src
+    assert "!insertmacro setInstallModePerUser" in src
+    assert "!macro customInstallMode" in src
+    assert 'StrCpy $hasPerMachineInstallation "0"' in src
+    assert "!macro setInstallModePerAllUsers" not in src
+    assert src.count("!ifndef BUILD_UNINSTALLER") == 1
     for candidate in (
         r"$NexstepAppData\Nexstep\workspace",
         r"$NexstepAppData\Job-auto\workspace",

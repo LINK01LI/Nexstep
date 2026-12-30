@@ -16,10 +16,12 @@
 
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "MUI2.nsh"
 
 !define NEXSTEP_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}"
 !define NEXSTEP_UNINSTALL_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 
+!ifndef BUILD_UNINSTALLER
 Var NexstepDataRoot
 Var NexstepDataMode
 Var NexstepDetectedRoot
@@ -36,8 +38,6 @@ Var NexstepManualBrowse
 Var NexstepInfoLabel
 Var NexstepCandidateLabel
 Var NexstepCandidateText
-
-!ifndef BUILD_UNINSTALLER
 
 ; Read the current user's roaming/local AppData from the environment once. This is
 ; independent of SetShellVarContext (install mode) so data candidates always map to
@@ -397,17 +397,23 @@ Function NexstepResolveDataRootDefault
   ${EndIf}
 FunctionEnd
 
-!endif ; !BUILD_UNINSTALLER
-
 !macro customInit
-  ; Never elevate into another administrator account and inspect that user's AppData.
-  StrCpy $isForceCurrentInstall "1"
-  StrCpy $isForceMachineInstall "0"
+  ; A prior all-users record must never trigger UAC during a silent upgrade.
+  ; customInit runs after initMultiUser and before installer.nsi's elevation branch.
+  StrCpy $hasPerMachineInstallation "0"
+  StrCpy $hasPerUserInstallation "1"
+  !insertmacro setInstallModePerUser
   StrCpy $NexstepDataRoot ""
   StrCpy $NexstepDataMode ""
   StrCpy $NexstepDetectedRoot ""
   StrCpy $NexstepManualRoot ""
   StrCpy $NexstepInstallFound "0"
+!macroend
+
+; Official hook: runs after its force-mode variables are reset on every page visit.
+!macro customInstallMode
+  StrCpy $isForceMachineInstall "0"
+  StrCpy $isForceCurrentInstall "1"
 !macroend
 
 ; Electron-builder calls this after the directory page and before the install files page.
@@ -450,3 +456,4 @@ FunctionEnd
     ExecShell "open" "msedge.exe" "edge://extensions"
   skip_edge_ext:
 !macroend
+!endif ; !BUILD_UNINSTALLER
