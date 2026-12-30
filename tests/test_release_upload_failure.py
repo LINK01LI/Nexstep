@@ -1,29 +1,19 @@
-"""Release cleanup stops before installer deletion when generated metadata upload fails."""
+"""Release cleanup aborts before installer deletion on metadata failures."""
 
 from __future__ import annotations
 
-from test_release_cleanup import prune
-
-AssetDeletion = prune.AssetDeletion
-AssetUpload = prune.AssetUpload
-GitHubClient = prune.GitHubClient
+from test_release_cleanup import _asset, _release, prune
 
 
 def test_upload_failure_does_not_continue_to_installer_cleanup(monkeypatch) -> None:
-    client = GitHubClient("LINK01LI/Nexstep", api_url="http://unused")
-    deleted: list[int] = []
-    monkeypatch.setattr(client, "delete_asset", lambda asset_id: deleted.append(asset_id))
-    def fail_upload(upload: AssetUpload, *, replace: bool = False) -> None:
+    releases = [_release(1, "v1.4.2", [_asset("Nexstep.Setup.1.4.2.exe", 1), _asset("Nexstep.1.4.2.exe", 2)])]
+    monkeypatch.setattr(prune.GitHubClient, "list_releases", lambda self: releases)
+    monkeypatch.setattr(prune.GitHubClient, "stream_asset_digests", lambda self, asset: prune.AssetDigest(20, "0" * 64, "test-sha512"))
+    monkeypatch.setattr(prune.GitHubClient, "rename_asset", lambda self, rename: None)
+    def fail_upload(upload, *, replace: bool = False) -> None:
         raise RuntimeError("simulated upload failure")
-    monkeypatch.setattr(client, "upload_asset", fail_upload)
-    # This is the main loop's ordering contract: exception aborts before deletion.
-    uploads = [AssetUpload("v1.4.2", 1, "latest.yml", b"version: 1.4.2")]
-    deletions = [AssetDeletion("v1.4.2", 1, 2, "Nexstep.1.4.2.exe", "portable")]
-    try:
-        for upload in uploads:
-            client.upload_asset(upload, replace=True)
-        for deletion in deletions:
-            client.delete_asset(deletion.asset_id)
-    except RuntimeError:
-        pass
+    monkeypatch.setattr(prune.GitHubClient, "upload_asset", fail_upload)
+    deleted: list[int] = []
+    monkeypatch.setattr(prune.GitHubClient, "delete_asset", lambda self, asset_id: deleted.append(asset_id))
+    assert prune.main(["--repo", "LINK01LI/Nexstep", "--api-url", "http://unused"]) == 1
     assert deleted == []

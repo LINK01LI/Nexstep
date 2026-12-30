@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib.util
 import json
 import re
@@ -43,6 +45,45 @@ def test_public_release_uploads_use_github_binary_upload_origin() -> None:
     assert local.upload_api_url == "http://127.0.0.1:1234"
 
 
+def test_streamed_asset_digest_validates_size_and_github_sha256(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = b"public-installer-chunks" * 1000
+    digest = hashlib.sha256(data).hexdigest()
+
+    class Chunks:
+        def __init__(self, payload: bytes):
+            self.payload = payload
+            self.offset = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def read(self, _size: int) -> bytes:
+            chunk = self.payload[self.offset:self.offset + 127]
+            self.offset += len(chunk)
+            return chunk
+
+    asset = {
+        "size": len(data),
+        "digest": f"sha256:{digest}",
+        "browser_download_url": "https://downloads.test/installer.exe",
+    }
+    client = prune.GitHubClient(REPO)
+    monkeypatch.setattr(prune.request, "urlopen", lambda req, timeout: Chunks(data))
+    actual = client.stream_asset_digests(asset)
+    assert actual.size == len(data)
+    assert actual.sha256 == digest
+    assert actual.sha512 == base64.b64encode(hashlib.sha512(data).digest()).decode()
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        client.stream_asset_digests({**asset, "digest": "sha256:" + "0" * 64})
+    with pytest.raises(RuntimeError, match="size"):
+        client.stream_asset_digests({**asset, "size": len(data) - 1})
+
+
 def test_retained_release_without_recognizable_installer_fails_closed() -> None:
     with pytest.raises(RuntimeError, match="no recognizable NSIS installer"):
         prune.plan_release_cleanup([_release(1, "v9.0.0", [_asset("unexpected.exe", 1)])])
@@ -54,7 +95,7 @@ def test_already_renamed_legacy_installer_recovers_missing_metadata() -> None:
         _asset("Nexstep.Setup.1.4.2.exe.blockmap", 32),
     ])
     uploads, deletions = prune.prepare_metadata_uploads(
-        [release], ["v1.4.2"], [], download=lambda url: b"original-installer-bytes",
+        [release], ["v1.4.2"], [], download=lambda asset: prune.AssetDigest(20, "0" * 64, "test-sha512"),
     )
     assert {upload.name for upload in uploads} == {"latest.yml", "SHA256SUMS.txt"}
     assert b"original-installer-bytes" not in next(
@@ -386,7 +427,7 @@ def test_delete_404_is_idempotent_and_does_not_delete_release(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(prune.GitHubClient, "download_asset", lambda self, url: b"test-installer-bytes")
+    monkeypatch.setattr(prune.GitHubClient, "stream_asset_digests", lambda self, asset: prune.AssetDigest(20, "0" * 64, "test-sha512"))
     releases = [
         _release(3, "v1.3.0", [_asset("Nexstep-Setup-1.3.0.exe", 31)]),
         _release(2, "v1.2.0", [_asset("Nexstep-Setup-1.2.0.exe", 21)]),
@@ -424,7 +465,7 @@ def test_release_pagination_is_followed(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(prune.GitHubClient, "download_asset", lambda self, url: b"test-installer-bytes")
+    monkeypatch.setattr(prune.GitHubClient, "stream_asset_digests", lambda self, asset: prune.AssetDigest(20, "0" * 64, "test-sha512"))
     releases = [
         _release(
             version,
@@ -490,23 +531,20 @@ def test_legacy_nsis_is_renamed_and_metadata_hashes_actual_bytes(
         ]),
     ]
     handle = github_server(legacy)
-    monkeypatch.setattr(prune.GitHubClient, "download_asset", lambda self, url: b"public-test-installer-bytes")
+    monkeypatch.setattr(prune.GitHubClient, "stream_asset_digests", lambda self, asset: prune.AssetDigest(20, "0" * 64, "test-sha512"))
     uploads: list[prune.AssetUpload] = []
     monkeypatch.setattr(prune.GitHubClient, "upload_asset", lambda self, upload, replace=False: uploads.append(upload))
     assert prune.main(["--repo", REPO, "--api-url", handle.url]) == 0
     assert "Nexstep-Setup-1.3.0.exe" in handle.asset_names("v1.3.0")
     assert "Nexstep.1.3.0.exe" not in handle.asset_names("v1.3.0")
     latest = next(upload for upload in uploads if upload.name == "latest.yml")
-    import base64
-    import hashlib
-
     import yaml
     parsed = yaml.safe_load(latest.data)
     assert parsed["path"] == "Nexstep-Setup-1.3.0.exe"
-    assert parsed["files"][0]["size"] == len(b"public-test-installer-bytes")
-    assert parsed["sha512"] == base64.b64encode(hashlib.sha512(b"public-test-installer-bytes").digest()).decode()
+    assert parsed["files"][0]["size"] == 20
+    assert parsed["sha512"] == "test-sha512"
     checksum = next(upload for upload in uploads if upload.name == "SHA256SUMS.txt")
-    assert hashlib.sha256(b"public-test-installer-bytes").hexdigest() in checksum.data.decode()
+    assert "0" * 64 in checksum.data.decode()
     assert "Nexstep.Setup.1.3.0.exe.blockmap" not in handle.asset_names("v1.3.0")
     assert handle.state.asset_delete_attempts.count(33) == 0  # upload is mocked in this case
     assert "Renamed v1.3.0/Nexstep.Setup.1.3.0.exe" in capsys.readouterr().out

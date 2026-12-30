@@ -73,6 +73,14 @@ class AssetUpload(NamedTuple):
     data: bytes
 
 
+class AssetDigest(NamedTuple):
+    """Verified public installer size and hashes, computed without retaining its bytes."""
+
+    size: int
+    sha256: str
+    sha512: str
+
+
 def canonical_installer_name(tag: str) -> str | None:
     match = STABLE_TAG_RE.fullmatch(tag.strip())
     if not match:
@@ -289,21 +297,63 @@ class GitHubClient:
             page += 1
         return releases
 
-    def download_asset(self, url: str) -> bytes:
-        """Download public installer bytes to memory for deterministic hashes only."""
-        req = request.Request(url, headers={"User-Agent": "nexstep-release-asset-pruner"})
+    def stream_asset_digests(self, asset: dict[str, Any]) -> AssetDigest:
+        """Stream public bytes to hashes; never hold a full installer in memory."""
+        url = str(asset.get("browser_download_url") or "")
+        if not url:
+            raise RuntimeError("installer has no browser_download_url; refusing cleanup")
+        expected_size = int(asset.get("size") or 0)
+        if expected_size < 1:
+            raise RuntimeError("installer has no positive size; refusing cleanup")
+        sha256 = hashlib.sha256()
+        sha512 = hashlib.sha512()
+        size = 0
+        req = request.Request(url, headers={**self._headers(), "Accept": "application/octet-stream"})
         try:
             with request.urlopen(req, timeout=120) as response:
-                return response.read()
-        except (error.HTTPError, error.URLError):
-            # Some Windows setups have a stale urllib proxy but a working GitHub CLI.
-            gh = shutil.which("gh")
-            if not gh:
-                raise
-            proc = subprocess.run([gh, "api", url], check=False, capture_output=True, timeout=180)
-            if proc.returncode != 0:
-                raise RuntimeError(f"download failed: {proc.stderr.decode(errors='replace')[:300]}")
-            return proc.stdout
+                while chunk := response.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > expected_size:
+                        raise RuntimeError("installer exceeds its API-declared size")
+                    sha256.update(chunk)
+                    sha512.update(chunk)
+        except (error.HTTPError, error.URLError) as exc:
+            # Authenticated asset API follows the public download redirect.
+            asset_id = int(asset.get("id") or 0)
+            if asset_id < 1:
+                raise RuntimeError("download failed without an API asset id") from exc
+            sha256 = hashlib.sha256()
+            sha512 = hashlib.sha512()
+            size = 0
+            curl = shutil.which("curl")
+            if not curl:
+                raise RuntimeError("download failed and curl is unavailable") from exc
+            api = f"{self.api_url}/repos/{self.repo}/releases/assets/{asset_id}"
+            command = [curl, "--fail", "--silent", "--show-error", "--location",
+                "--connect-timeout", "20", "--max-time", "300", "--speed-time", "30",
+                "--speed-limit", "1024", "--header", "Accept: application/octet-stream"]
+            if self.token:
+                command.extend(["--header", f"Authorization: Bearer {self.token}"])
+            command.extend(["--output", "-", api])
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                assert proc.stdout is not None
+                for chunk in iter(lambda: proc.stdout.read(1024 * 1024), b""):
+                    size += len(chunk)
+                    if size > expected_size:
+                        proc.kill()
+                        raise RuntimeError("installer exceeds its API-declared size")
+                    sha256.update(chunk)
+                    sha512.update(chunk)
+                _, stderr = proc.communicate(timeout=30)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"asset download failed: {stderr.decode(errors='replace')[:300]}")
+        if size != expected_size:
+            raise RuntimeError(f"installer size {size} != API size {expected_size}")
+        actual_sha256 = sha256.hexdigest()
+        expected_sha256 = str(asset.get("digest") or "").removeprefix("sha256:")
+        if expected_sha256 and actual_sha256 != expected_sha256:
+            raise RuntimeError("installer SHA-256 does not match the GitHub asset digest")
+        return AssetDigest(size, actual_sha256, base64.b64encode(sha512.digest()).decode("ascii"))
 
     def delete_asset(self, asset_id: int) -> bool:
         """Delete one asset; return False when it was already absent (404)."""
@@ -354,7 +404,7 @@ def prepare_metadata_uploads(
     *,
     download: Any,
 ) -> tuple[list[AssetUpload], list[AssetDeletion]]:
-    """Refresh only metadata whose installer name changed or old checksum file is stale."""
+    """Stream legacy installers to hashes; complete current releases are skipped."""
     rename_by_tag = {item.tag: item for item in renames}
     uploads: list[AssetUpload] = []
     extra_deletions: list[AssetDeletion] = []
@@ -370,20 +420,17 @@ def prepare_metadata_uploads(
         asset_names = {str(item.get("name") or "") for item in assets}
         if {"latest.yml", f"{canonical}.blockmap"}.issubset(asset_names):
             continue  # Complete current-format releases need no large installer download.
-        url = str(asset.get("browser_download_url") or "")
-        if not url:
-            raise RuntimeError(f"{tag}/{canonical} has no browser_download_url; refusing cleanup")
-        installer = download(url)
+        installer = download(asset)
         version = tag.removeprefix("v")
-        digest = base64.b64encode(hashlib.sha512(installer).digest()).decode("ascii")
+        digest = installer.sha512
         latest = yaml.safe_dump({
             "version": version,
-            "files": [{"url": canonical, "sha512": digest, "size": len(installer)}],
+            "files": [{"url": canonical, "sha512": digest, "size": installer.size}],
             "path": canonical,
             "sha512": digest,
         }, sort_keys=False, allow_unicode=True).encode("utf-8")
         uploads.append(AssetUpload(tag, int(release["id"]), "latest.yml", latest))
-        checksums = f"{hashlib.sha256(installer).hexdigest()}  {canonical}\n".encode("ascii")
+        checksums = f"{installer.sha256}  {canonical}\n".encode("ascii")
         uploads.append(AssetUpload(tag, int(release["id"]), "SHA256SUMS.txt", checksums))
         # upload_asset(replace=True) already removes the old checksum by asset id.
         # Do not enqueue a second delete against the newly uploaded replacement.
@@ -433,6 +480,22 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def prepare_main_metadata_uploads(
+    releases: Sequence[dict[str, Any]],
+    retained_tags: Sequence[str],
+    renames: Sequence[AssetRename],
+    *,
+    download: Any,
+) -> list[AssetUpload]:
+    """Build only needed YAML/checksum uploads; no executable is ever uploaded."""
+    uploads, extra_deletions = prepare_metadata_uploads(
+        releases, retained_tags, renames, download=download,
+    )
+    if extra_deletions:
+        raise AssertionError("legacy metadata deletion must be part of the planned asset list")
+    return uploads
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
@@ -451,10 +514,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             releases,
             keep=args.keep,
         )
-        uploads, extra_deletions = prepare_metadata_uploads(
-            releases, retained_tags, renames, download=client.download_asset,
+        uploads = prepare_main_metadata_uploads(
+            releases, retained_tags, renames, download=client.stream_asset_digests,
         )
-        deletions.extend(extra_deletions)
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -487,7 +549,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Renamed {rename.tag}/{rename.old_name} -> {rename.new_name}")
     # Keep old update metadata alive until its replacement has uploaded successfully.
     for upload in uploads:
-        client.upload_asset(upload, replace=True)
+        try:
+            client.upload_asset(upload, replace=True)
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            print(f"error: metadata upload failed; no installer assets deleted: {exc}", file=sys.stderr)
+            return 1
         print(f"Refreshed {upload.tag}/{upload.name}")
     deleted = 0
     for deletion in deletions:
