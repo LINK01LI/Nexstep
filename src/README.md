@@ -1,6 +1,6 @@
-# Job-auto 核心引擎包（`job_agent`）
+# Nexstep 核心引擎包（`job_agent`）
 
-本目录包含 **Job-auto** 智能求职桌面助手的 Python 后端与核心流水线实现。
+本目录包含 **Nexstep** 智能求职桌面助手的 Python 后端与核心流水线实现。
 
 ## 模块划分
 

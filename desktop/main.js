@@ -6,6 +6,14 @@ const http = require('http');
 const https = require('https');
 const path = require('path');
 
+const { resolveWorkspaceRoot, isHealthForWorkspace } = require('./paths');
+const {
+  UPDATE_CHANNEL,
+  resolveUpdateChannel,
+  evaluateLatestRelease,
+  buildFailedUpdateInfo,
+} = require('./update-config');
+
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.JOB_AUTO_PORT || 8788);
 const CDP_PORT = Number(process.env.JOB_AUTO_CDP_PORT || 9222);
@@ -162,29 +170,12 @@ function resolveProjectRoot() {
 }
 
 function resolveUserDataRoot() {
-  if (process.env.JOB_AUTO_ROOT && process.env.JOB_AUTO_ROOT.trim()) {
-    return path.resolve(process.env.JOB_AUTO_ROOT.trim());
-  }
-  if (!app.isPackaged) {
-    return resolveProjectRoot();
-  }
-  let cursor = path.dirname(process.execPath);
-  for (let i = 0; i < 4; i += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'src')) &&
-      fs.existsSync(path.join(cursor, '.venv'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (!parent || parent === cursor) break;
-    cursor = parent;
-  }
-  const portableDir = process.env.PORTABLE_EXECUTABLE_DIR;
-  if (portableDir && fs.existsSync(portableDir)) {
-    return path.join(portableDir, 'Job-auto-Data');
-  }
-  return path.join(app.getPath('userData'), 'workspace');
+  return resolveWorkspaceRoot({
+    env: process.env,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    userDataDir: app.getPath('userData'),
+  });
 }
 
 function resolvePythonExecutable(projectRoot) {
@@ -224,7 +215,15 @@ function httpRequest(url, method = 'GET', timeoutMs = 1500) {
 async function isBackendReady(timeoutMs = 220) {
   try {
     const res = await httpRequest(`${BASE_URL}/health`, 'GET', timeoutMs);
-    return res.status >= 200 && res.status < 300;
+    if (!(res.status >= 200 && res.status < 300)) return false;
+    let payload;
+    try {
+      payload = JSON.parse(res.body || '{}');
+    } catch {
+      return false;
+    }
+    // Health must describe the SQLite DB inside the workspace this launcher selected.
+    return isHealthForWorkspace(payload, resolveUserDataRoot());
   } catch {
     return false;
   }
@@ -302,6 +301,7 @@ async function ensureSidecarRunning() {
     }
   };
   appendLog(`[${new Date().toISOString()}] starting backend (${backend.mode}): ${backend.cmd}\n`);
+  appendLog(`[workspace] root=${dataRoot} (opened in place; backend bootstrap only creates missing workspace folders/templates, no data copy/delete)\n`);
 
   sidecarProc.on('error', (err) => {
     appendLog(`[sidecar spawn error] ${err.message}\n`);
@@ -393,20 +393,15 @@ async function syncOptimisticCache() {
   }
 }
 
-function compareSemver(a, b) {
-  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < 3; i += 1) {
-    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
-    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
-  }
-  return 0;
-}
-
 function checkGitHubLatestRelease() {
+  const channelConfig = resolveUpdateChannel(UPDATE_CHANNEL);
+  if (!channelConfig) {
+    return Promise.resolve(buildFailedUpdateInfo(app.getVersion(), 'unsupported_channel', UPDATE_CHANNEL));
+  }
   return new Promise((resolve) => {
+    const fail = (error) => resolve(buildFailedUpdateInfo(app.getVersion(), error, channelConfig));
     const req = https.request(
-      'https://api.github.com/repos/LINK01LI/Nexstep/releases/latest',
+      channelConfig.apiLatestUrl,
       {
         method: 'GET',
         timeout: 5500,
@@ -416,33 +411,24 @@ function checkGitHubLatestRelease() {
         let raw = '';
         res.on('data', (c) => { raw += c; });
         res.on('end', () => {
+          let parsed;
           try {
-            const parsed = JSON.parse(raw || '{}');
-            const currentVersion = app.getVersion();
-            const latestTag = parsed.tag_name || null;
-            const assets = Array.isArray(parsed.assets) ? parsed.assets : [];
-            const setupAsset = assets.find((a) => /setup.*\.exe$/i.test(String(a.name || '')))
-              || assets.find((a) => /\.exe$/i.test(String(a.name || '')));
-            const hasUpdate = Boolean(latestTag && compareSemver(latestTag, currentVersion) > 0);
-            resolve({
-              ok: res.statusCode === 200,
-              current_version: currentVersion,
-              latest_tag: latestTag,
-              has_update: hasUpdate,
-              installer_name: setupAsset ? setupAsset.name : null,
-              installer_url: setupAsset ? setupAsset.browser_download_url : null,
-              html_url: parsed.html_url || 'https://github.com/LINK01LI/Nexstep/releases',
-            });
+            parsed = JSON.parse(raw || '{}');
           } catch {
-            resolve({ ok: false, current_version: app.getVersion(), error: 'parse_error' });
+            fail('parse_error');
+            return;
           }
+          resolve(evaluateLatestRelease(parsed, app.getVersion(), {
+            channel: UPDATE_CHANNEL,
+            statusCode: res.statusCode || 0,
+          }));
         });
       },
     );
-    req.on('error', (err) => resolve({ ok: false, current_version: app.getVersion(), error: err.message }));
+    req.on('error', (err) => fail(err && err.message ? err.message : 'network_error'));
     req.on('timeout', () => {
       req.destroy();
-      resolve({ ok: false, current_version: app.getVersion(), error: 'timeout' });
+      fail('timeout');
     });
     req.end();
   });

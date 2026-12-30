@@ -150,7 +150,7 @@ export function App() {
                 0 Key 用好 70% 核心功能
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                多渠道采岗、本地初筛打分、4 套模板排版导出、投递月历与 HR 邮箱直投全部免 API Key 可用；需要 AI 深度定制时，内置智谱 <code className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">glm-4-flash</code> 30 秒免费指引，也支持复制提示词到豆包/Kimi 网页版。
+                多渠道采岗、本地初筛打分、5 套模板排版导出、投递月历与 HR 邮箱直投全部免 API Key 可用；需要 AI 深度定制时，可选择阶跃星辰新用户体验额度（以官方当前活动为准），也支持复制提示词到豆包/Kimi 网页版。
               </p>
             </div>
 

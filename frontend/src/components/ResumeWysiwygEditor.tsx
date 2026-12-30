@@ -62,6 +62,10 @@ function resolveFontCss(id: string): string {
   return FONT_OPTIONS.find((f) => f.id === id)?.css ?? FONT_OPTIONS[0].css
 }
 
+// "Ledger Blue" finance/accounting ATS single column, inspired by public career-guide and ATS-parsing advice.
+const ATS_PLAIN_TEMPLATE_ID = 'ats_plain_single'
+const ATS_LEDGER_BLUE = '#17324D'
+
 function EditableText({
   value,
   onChange,
@@ -427,7 +431,9 @@ export function ResumeWysiwygEditor({
   const tpl = doc.style.templateId || 'obsidian_column'
   const accent = doc.style.accentColor || '#1B2430'
   const fontCss = resolveFontCss(doc.style.fontFamily)
-  const fs = doc.style.fontSize || 11
+  // The ATS template is specified in physical units (10.5pt body, 16mm margins), not the
+  // free-form px controls used by the decorative templates.
+  const fs = tpl === ATS_PLAIN_TEMPLATE_ID ? (10.5 * 96) / 72 : doc.style.fontSize || 11
   const lh = doc.style.lineHeight || 1.48
   const gap = doc.style.sectionGap || 14
   const pad = doc.style.pagePadding || 28
@@ -478,6 +484,25 @@ export function ResumeWysiwygEditor({
             </span>
           </div>
           {subEn && <span style={{ fontSize: '9px', color: '#94A3B8', letterSpacing: '0.06em' }}>{subEn}</span>}
+        </div>
+      ) : tpl === ATS_PLAIN_TEMPLATE_ID ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            gap: '8px',
+            borderBottom: `1px solid ${ATS_LEDGER_BLUE}`,
+            paddingBottom: '3px',
+            marginBottom: '7px',
+          }}
+        >
+          <span style={{ fontSize: `${fs + 2}px`, fontWeight: 700, color: ATS_LEDGER_BLUE, letterSpacing: '0.02em' }}>
+            {mod.label}
+          </span>
+          {subEn && (
+            <span style={{ fontSize: '8.5px', fontWeight: 500, color: '#4B5563', letterSpacing: '0.06em' }}>{subEn}</span>
+          )}
         </div>
       ) : tpl === 'editorial_academic' ? (
         <div
@@ -558,7 +583,7 @@ export function ResumeWysiwygEditor({
                     </span>
                   )}
                 </div>
-                <span style={{ color: '#64748B', fontSize: `${fs - 0.5}px`, flexShrink: 0 }}>
+                <span style={{ color: tpl === ATS_PLAIN_TEMPLATE_ID ? '#374151' : '#64748B', fontSize: `${fs - 0.5}px`, flexShrink: 0 }}>
                   <EditableText
                     value={edu.period}
                     onChange={(v) =>
@@ -570,7 +595,14 @@ export function ResumeWysiwygEditor({
                   />
                 </span>
               </div>
-              <div style={{ color: '#334155', marginTop: '2px', fontSize: `${fs}px` }}>
+              <div
+                style={{
+                  color: tpl === ATS_PLAIN_TEMPLATE_ID ? ATS_LEDGER_BLUE : '#334155',
+                  marginTop: '2px',
+                  fontSize: `${fs}px`,
+                  fontWeight: tpl === ATS_PLAIN_TEMPLATE_ID ? 600 : undefined,
+                }}
+              >
                 <EditableText
                   value={edu.major}
                   onChange={(v) =>
@@ -666,7 +698,7 @@ export function ResumeWysiwygEditor({
                       }
                     />
                   </span>
-                  <span style={{ color: accent, fontWeight: 600, marginLeft: '8px', fontSize: `${fs}px` }}>
+                  <span style={{ color: tpl === ATS_PLAIN_TEMPLATE_ID ? ATS_LEDGER_BLUE : accent, fontWeight: 600, marginLeft: '8px', fontSize: `${fs}px` }}>
                     <EditableText
                       value={exp.role}
                       onChange={(v) =>
@@ -678,7 +710,7 @@ export function ResumeWysiwygEditor({
                     />
                   </span>
                 </div>
-                <span style={{ color: '#64748B', fontSize: `${fs - 0.5}px`, flexShrink: 0, position: 'relative' }}>
+                <span style={{ color: tpl === ATS_PLAIN_TEMPLATE_ID ? '#374151' : '#64748B', fontSize: `${fs - 0.5}px`, flexShrink: 0, position: 'relative' }}>
                   <EditableText
                     value={exp.period}
                     onChange={(v) =>
@@ -831,7 +863,7 @@ export function ResumeWysiwygEditor({
           >
             {doc.skills.map((sk) => (
               <div key={sk.id} className="group/sk relative" style={{ color: '#334155', lineHeight: lh }}>
-                <strong style={{ color: '#0F172A' }}>
+                <strong style={{ color: tpl === ATS_PLAIN_TEMPLATE_ID ? ATS_LEDGER_BLUE : '#0F172A' }}>
                   <EditableText
                     value={sk.category}
                     onChange={(v) =>
@@ -887,15 +919,15 @@ export function ResumeWysiwygEditor({
       return (
         <section key={mod.id} style={{ marginBottom: `${gap}px` }}>
           {sectionHeader}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: tpl === ATS_PLAIN_TEMPLATE_ID ? '4px 14px' : '6px' }}>
             {doc.certifications.map((cert, idx) => (
               <span
                 key={`${cert}_${idx}`}
                 style={{
-                  backgroundColor: '#F1F5F9',
-                  color: '#1E293B',
-                  padding: '2px 8px',
-                  borderRadius: '4px',
+                  backgroundColor: tpl === ATS_PLAIN_TEMPLATE_ID ? 'transparent' : '#F1F5F9',
+                  color: tpl === ATS_PLAIN_TEMPLATE_ID ? '#111827' : '#1E293B',
+                  padding: tpl === ATS_PLAIN_TEMPLATE_ID ? '0' : '2px 8px',
+                  borderRadius: tpl === ATS_PLAIN_TEMPLATE_ID ? '0' : '4px',
                   fontSize: `${fs - 0.5}px`,
                 }}
               >
@@ -981,6 +1013,27 @@ export function ResumeWysiwygEditor({
               {label}
             </button>
           ))}
+
+          {tpl === ATS_PLAIN_TEMPLATE_ID && (
+            <button
+              type="button"
+              onClick={() =>
+                patchDoc((p) => ({
+                  ...p,
+                  style: { ...p.style, showPhoto: !p.style.showPhoto },
+                }))
+              }
+              title="ATS 模板默认不展示证件照；如确需可手动开启"
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                doc.style.showPhoto
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:border-[var(--accent-border)]',
+              )}
+            >
+              证件照：{doc.style.showPhoto ? '显示' : '隐藏'}
+            </button>
+          )}
 
           {ats && (
             <button
@@ -1162,7 +1215,12 @@ export function ResumeWysiwygEditor({
                       onClick={() => {
                         patchDoc((p) => ({
                           ...p,
-                          style: { ...p.style, templateId: item.id, accentColor: item.accent_hex },
+                          style: {
+                            ...p.style,
+                            templateId: item.id,
+                            accentColor: item.accent_hex,
+                            ...(item.id === ATS_PLAIN_TEMPLATE_ID ? { fontFamily: 'sans', showPhoto: false } : {}),
+                          },
                         }))
                         onTemplateChange?.(item.id)
                         setOpenTool(null)
@@ -1175,7 +1233,10 @@ export function ResumeWysiwygEditor({
                       )}
                     >
                       {/* Mini Structural Layout Wireframe */}
-                      <div className="flex h-12 w-9 shrink-0 overflow-hidden rounded border border-slate-300 bg-white">
+                      <div
+                        data-template-thumb={item.id}
+                        className="flex h-12 w-9 shrink-0 overflow-hidden rounded border border-slate-300 bg-white"
+                      >
                         {item.id === 'obsidian_column' ? (
                           <>
                             <div className="h-full w-3" style={{ backgroundColor: item.accent_hex }} />
@@ -1199,6 +1260,16 @@ export function ResumeWysiwygEditor({
                             <div className="h-[1px] w-full bg-slate-400" />
                             <div className="h-1 w-full rounded-sm bg-slate-200" />
                             <div className="h-1 w-full rounded-sm bg-slate-200" />
+                          </div>
+                        ) : item.id === ATS_PLAIN_TEMPLATE_ID ? (
+                          <div className="flex w-full flex-col gap-1 p-1.5">
+                            <div className="h-[2px] w-full" style={{ backgroundColor: item.accent_hex }} />
+                            <div className="h-1.5 w-5" style={{ backgroundColor: item.accent_hex }} />
+                            <div className="h-[1px] w-full" style={{ backgroundColor: item.accent_hex }} />
+                            <div className="h-1 w-full rounded-sm bg-slate-200" />
+                            <div className="h-1 w-11/12 rounded-sm bg-slate-200" />
+                            <div className="h-1 w-full rounded-sm bg-slate-200" />
+                            <div className="h-1 w-3/4 rounded-sm bg-slate-200" />
                           </div>
                         ) : (
                           <div className="flex w-full flex-col">
@@ -1626,6 +1697,114 @@ export function ResumeWysiwygEditor({
                       src={doc.basic.photoDataUrl}
                       alt="avatar"
                       style={{ width: '72px', height: '96px', objectFit: 'cover', borderRadius: '2px', border: '1px solid #CBD5E1' }}
+                    />
+                  )}
+                </header>
+                {visibleModules.map((mod, idx) => renderSection(mod, idx))}
+              </div>
+            ) : tpl === ATS_PLAIN_TEMPLATE_ID ? (
+              /* LAYOUT 5: "LEDGER BLUE" FINANCE ATS SINGLE COLUMN (public career-guide / ATS-parsing advice) */
+              <div style={{ padding: '16mm' }}>
+                <header
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '16px',
+                    borderTop: `2px solid ${ATS_LEDGER_BLUE}`,
+                    borderBottom: `1px solid ${ATS_LEDGER_BLUE}`,
+                    paddingTop: '8px',
+                    paddingBottom: '10px',
+                    marginBottom: `${gap}px`,
+                    textAlign: 'left',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '20pt', fontWeight: 700, color: ATS_LEDGER_BLUE, letterSpacing: '0.01em', lineHeight: 1.2 }}>
+                      <EditableText
+                        value={doc.basic.name}
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, name: v } }))}
+                      />
+                    </div>
+                    <div style={{ marginTop: '3px', fontSize: `${fs + 0.5}px`, fontWeight: 600, color: '#111827' }}>
+                      求职意向：
+                      <EditableText
+                        value={doc.basic.targetRole}
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, targetRole: v } }))}
+                      />
+                      {doc.basic.companyTarget ? `（${doc.basic.companyTarget}）` : ''}
+                    </div>
+                    {doc.basic.tagPills && doc.basic.tagPills.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: '4px',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          rowGap: '2px',
+                          fontSize: `${fs - 2}px`,
+                          color: '#111827',
+                        }}
+                      >
+                        {doc.basic.tagPills.map((pill, i) => (
+                          <span key={`${pill}_${i}`}>
+                            {i > 0 && <span style={{ margin: '0 4px', color: ATS_LEDGER_BLUE }}>·</span>}
+                            {pill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        marginTop: '5px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '2px 14px',
+                        color: '#111827',
+                        fontSize: `${fs - 1}px`,
+                      }}
+                    >
+                      <EditableText
+                        value={doc.basic.phone}
+                        placeholder="电话"
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, phone: v } }))}
+                      />
+                      <EditableText
+                        value={doc.basic.email}
+                        placeholder="邮箱"
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, email: v } }))}
+                      />
+                      <EditableText
+                        value={doc.basic.location}
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, location: v } }))}
+                      />
+                      {doc.basic.politicalStatus && <span>政治面貌：{doc.basic.politicalStatus}</span>}
+                      <EditableText
+                        value={doc.basic.status}
+                        onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, status: v } }))}
+                      />
+                    </div>
+                    {doc.basic.demoUrl && (
+                      <div style={{ marginTop: '3px', color: '#111827', fontSize: `${fs - 1}px`, wordBreak: 'break-all' }}>
+                        项目演示：
+                        <EditableText
+                          value={doc.basic.demoUrl}
+                          onChange={(v) => patchDoc((p) => ({ ...p, basic: { ...p.basic, demoUrl: v } }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {doc.basic.photoDataUrl && doc.style.showPhoto && (
+                    <img
+                      src={doc.basic.photoDataUrl}
+                      alt="avatar"
+                      style={{
+                        width: '64px',
+                        height: '80px',
+                        objectFit: 'cover',
+                        border: `1px solid ${ATS_LEDGER_BLUE}`,
+                        borderRadius: 0,
+                        flexShrink: 0,
+                      }}
                     />
                   )}
                 </header>

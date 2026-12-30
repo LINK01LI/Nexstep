@@ -8,6 +8,7 @@ import {
   type StudioPalette,
   type StudioTheme,
 } from '../../lib/palettes'
+import { BRAND_FULL_NAME } from '../../lib/brand'
 import { cn } from '../../lib/utils'
 
 interface AppearanceSettingsPanelProps {
@@ -202,7 +203,7 @@ export function AppearanceSettingsPanel({
               N<span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#FF5E1A]" />
             </div>
             <div>
-              <div className="text-[14px] font-bold tracking-wider">下一站 · Nexstep</div>
+              <div className="text-[14px] font-bold tracking-wider">{BRAND_FULL_NAME}</div>
               <div className="text-[10.5px]" style={{ color: splashCfg.textMode === 'light' ? '#94A3B8' : '#64748B' }}>
                 100% 本地 SQLite 隐私优先 · 方案 C 开屏预览
               </div>

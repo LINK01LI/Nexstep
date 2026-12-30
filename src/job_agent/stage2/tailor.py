@@ -247,6 +247,18 @@ def build_package_for_match(
     is_manual: bool = False,
 ) -> dict[str, Any]:
     """Run tailor -> factcheck retry loop -> 1-page PDF -> diff.md -> DB package record."""
+    if job.get("id") is not None:
+        with db.connect() as conn:
+            status_row = conn.execute(
+                "SELECT status, status_reason FROM jobs WHERE id = ?",
+                (int(job["id"]),),
+            ).fetchone()
+        if status_row is not None and str(status_row["status"] or "") != "active":
+            reason_text = str(status_row["status_reason"] or "").strip()
+            suffix = f"（{reason_text}）" if reason_text else ""
+            raise ValueError(
+                f"岗位状态为 {status_row['status']}{suffix}，禁止生成新投递包"
+            )
     base_asset = load_prompt_asset(prompts_root, "resume_tailor")
     asset = build_skill_enhanced_asset(base_asset)
     model_used = cfg.llm.default_model or asset.recommended_model

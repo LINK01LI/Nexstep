@@ -1,13 +1,14 @@
 {
   "name": "job-auto-desktop",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "license": "SEE LICENSE IN ../LICENSE",
   "description": "下一站 · Nexstep Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "pack": "electron-builder --dir",
-    "build": "electron-builder --win portable nsis"
+    "build": "electron-builder --win nsis",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -16,6 +17,7 @@
   "build": {
     "appId": "com.nexstep.desktop",
     "productName": "Nexstep",
+    "artifactName": "Nexstep-Setup-${version}.${ext}",
     "asar": true,
     "compression": "maximum",
     "electronLanguages": [
@@ -35,6 +37,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "paths.js",
+      "update-config.js",
       "splash.html",
       "assets/**",
       "package.json",
@@ -83,13 +87,14 @@
       "icon": "assets/icon.ico",
       "signAndEditExecutable": false,
       "target": [
-        "portable",
         "nsis"
       ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "uninstallDisplayName": "Nexstep",
       "include": "installer.nsh"
     }
   }

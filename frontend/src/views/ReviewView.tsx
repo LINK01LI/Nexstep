@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Clock,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { api, type PackageSummary } from '../lib/api'
 import { matchesShortcut, useShortcuts } from '../lib/shortcuts'
+import { scrollIntoContainer } from '../lib/scroll'
 import { cn, formatChannelLabel, formatDecisionLabel } from '../lib/utils'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -69,6 +70,8 @@ export function ReviewView({
     kind: 'decision' | 'trash'
   } | null>(null)
   const undoTimerRef = useRef<number | null>(null)
+  const filmstripRef = useRef<HTMLDivElement | null>(null)
+  const selectedCardRef = useRef<HTMLButtonElement | null>(null)
   const { shortcuts } = useShortcuts()
 
   useEffect(() => {
@@ -133,7 +136,9 @@ export function ReviewView({
 
   const activePkg = useMemo(() => {
     const listItem = packages.find((p) => p.package_id === selectedId) ?? null
-    if (!detail) return listItem
+    if (!selectedId) return null
+    // Do not let a late detail response from the previous card overwrite the new selection.
+    if (!detail || detail.package_id !== selectedId) return listItem
     if (!listItem) return detail
     return {
       ...detail,
@@ -237,6 +242,14 @@ export function ReviewView({
     setSelectedId(focusPackageId)
     onFocusPackageConsumed?.()
   }, [focusPackageId, onFocusPackageConsumed])
+
+  // Keep the selected card fully visible after clicks, keyboard navigation,
+  // list reloads/default selection, and externally focused packages.
+  // Only scroll the horizontal filmstrip: never use scrollIntoView on a card,
+  // because that can also move the page and the main review stage vertically.
+  useLayoutEffect(() => {
+    scrollIntoContainer(selectedCardRef.current, filmstripRef.current, { axis: 'x' })
+  }, [selectedId, packages])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -616,16 +629,23 @@ export function ReviewView({
         className="reveal-block glass-dock flex shrink-0 items-center justify-between gap-4 rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5"
         style={{ animationDelay: '75ms' }}
       >
-        <div className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto pb-0.5">
+        <div
+          ref={filmstripRef}
+          aria-label="投递包胶片"
+          className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto pb-0.5"
+        >
           {packages.length === 0 ? (
             <span className="px-2 text-[12px] text-[var(--text-muted)]">暂无可切换的定制投递包</span>
           ) : (
             packages.map((pkg) => {
-              const active = pkg.package_id === activePkg?.package_id
+              const active = pkg.package_id === selectedId
               return (
                 <button
                   key={pkg.package_id}
+                  ref={active ? selectedCardRef : undefined}
                   type="button"
+                  aria-pressed={active}
+                  data-package-id={pkg.package_id}
                   onClick={() => setSelectedId(pkg.package_id)}
                   className={cn(
                     'flex w-[225px] shrink-0 items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left cursor-pointer',

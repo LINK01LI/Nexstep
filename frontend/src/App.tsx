@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, type AppSettingsPayload } from './lib/api'
+import { BRAND_FULL_NAME } from './lib/brand'
 import { MICRO_SPRING, MORPH_SPRING } from './lib/motion'
 import {
   PALETTE_OPTIONS,
@@ -678,10 +679,10 @@ export function App() {
                       <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-5 py-3">
                         <div className="min-w-0">
                           <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                            欢迎来到「下一站 · Nexstep」 · 免配 API Key 也能直接使用核心功能
+                            欢迎来到「{BRAND_FULL_NAME}」 · 免配 API Key 也能直接使用核心功能
                           </div>
                           <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
-                            多源采岗、本地初筛打分、4 套单页 A4 简历排版与投递日历均无需 Key；如需 AI 智能改写简历，下方 30 秒即可免费领取国内 Key。
+                            多源采岗、本地初筛打分、5 套单页 A4 简历排版与投递日历均无需 Key；如需 AI 智能改写简历，可在下方选择阶跃星辰新用户体验额度（以官方活动为准）。
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">

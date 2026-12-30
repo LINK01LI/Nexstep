@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
+from ...brand import APP_NAME, EMAIL_SUBJECT_PREFIX
 from ...config import load_user_config
 from ...http_security import inject_api_token_meta
 from ...launcher import bootstrap_workspace, collect_system_status
@@ -120,7 +121,11 @@ def build_system_relay_router(ctx: WorkbenchContext) -> APIRouter:
         return run_relay_sync_preview(cur_cfg, jobs_summary=summary, project_root=root)
 
     @router.post("/api/relay/push")
-    def api_relay_push(limit: int = 20, decision_filter: str = "pending") -> dict[str, Any]:
+    def api_relay_push(
+        limit: int = 20,
+        decision_filter: str = "pending",
+        include_inactive: bool = False,
+    ) -> dict[str, Any]:
         from ...cloud_relay import push_packages_to_relay
 
         cur_cfg = load_user_config()
@@ -129,6 +134,7 @@ def build_system_relay_router(ctx: WorkbenchContext) -> APIRouter:
             cur_cfg,
             limit=limit,
             decision_filter=decision_filter,
+            include_inactive=include_inactive,
             project_root=root,
         )
 
@@ -282,9 +288,9 @@ def build_system_relay_router(ctx: WorkbenchContext) -> APIRouter:
         try:
             return send_email_digest(
                 cur_cfg,
-                subject="[Job-auto] 邮箱连通测试邮件",
-                body_text="你好，这是一封来自 Job-auto 设置向导的测试邮件。说明你的 SMTP 发件配置已生效！",
-                html_body="<div style='font-family:sans-serif;padding:16px;border:1px solid #e2e8f0;border-radius:10px;'><h3>Job-auto 邮箱配置测试成功</h3><p>当你看到这封邮件时，每日求职简报的 SMTP 通知通道已完全可用。</p></div>",
+                subject=f"{EMAIL_SUBJECT_PREFIX} 邮箱连通测试邮件",
+                body_text=f"你好，这是一封来自 {APP_NAME} 设置向导的测试邮件。说明你的 SMTP 发件配置已生效！",
+                html_body=f"<div style='font-family:sans-serif;padding:16px;border:1px solid #e2e8f0;border-radius:10px;'><h3>{APP_NAME} 邮箱配置测试成功</h3><p>当你看到这封邮件时，每日求职简报的 SMTP 通知通道已完全可用。</p></div>",
             )
         except OSError as exc:
             return {"status": "error", "error": str(exc)}
@@ -349,7 +355,7 @@ def build_system_relay_router(ctx: WorkbenchContext) -> APIRouter:
         res = dispatch_notification(
             db,
             cur_cfg,
-            title="Job-auto 测试提醒：发现高分推荐岗位",
+            title=f"{APP_NAME} 测试提醒：发现高分推荐岗位",
             body="这是一条独立 App 测试消息。优先通过桌面系统弹窗与应用内消息中心通知你，仅在不可用时才降级邮件。",
             category="system",
             level="info",

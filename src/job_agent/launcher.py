@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import httpx
 from dotenv import load_dotenv
 
+from .brand import APP_NAME
 from .config import get_code_root, get_project_root, load_user_config
 from .db import Database
 
@@ -36,8 +37,9 @@ def bootstrap_workspace(
 
     created_files: list[str] = []
     if copy_examples:
-        src_base = resolved_root if root is not None else (resolved_root if (resolved_root / ".env.example").exists() else code_root)
-        cfg_src_base = resolved_root if root is not None else (resolved_root if (resolved_root / "config" / "user_config.example.yaml").exists() else code_root)
+        # Installed workspaces are outside resources; seed missing files from the code bundle.
+        src_base = resolved_root if (resolved_root / ".env.example").exists() else code_root
+        cfg_src_base = resolved_root if (resolved_root / "config" / "user_config.example.yaml").exists() else code_root
         pairs = [
             (src_base / ".env.example", resolved_root / ".env"),
             (cfg_src_base / "config" / "user_config.example.yaml", resolved_root / "config" / "user_config.yaml"),
@@ -449,7 +451,7 @@ def run_unified_app(
     target_url = f"http://{host}:{port}/review"
 
     if is_http_healthy(health_url, timeout=1.0):
-        print(f"[Job-auto] 统一工作台与插件接收器已在运行：{target_url}")
+        print(f"[{APP_NAME}] 统一工作台与插件接收器已在运行：{target_url}")
         if open_browser:
             if launch_cdp:
                 res = launch_cdp_browser(
@@ -479,7 +481,7 @@ def run_unified_app(
         ).start()
 
     print("========================================================")
-    print("  Job-auto 一键统一服务已启动（工作台 + 浏览器扩展同端口）")
+    print(f"  {APP_NAME} 一键统一服务已启动（工作台 + 浏览器扩展同端口）")
     print(f"  - 审核与控制中心：{target_url}")
     print(f"  - 项目进度看板：  http://{host}:{port}/progress")
     print(f"  - 浏览器扩展接口：http://{host}:{port}/api/inbox/health")

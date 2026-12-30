@@ -220,7 +220,7 @@ class NcssPublicAdapter:
                                     "jobName": kw,
                                     "areaCode": code,
                                     "limit": self.page_size,
-                                    "offset": page,
+                                    "offset": (page - 1) * self.page_size,
                                 },
                             )
                             resp.raise_for_status()

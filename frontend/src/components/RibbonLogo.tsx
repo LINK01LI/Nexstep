@@ -46,7 +46,7 @@ export function RibbonLogo({
           viewBox="0 0 240 240"
           className="h-full w-full drop-shadow-[0_10px_20px_rgba(18,19,23,0.26)]"
           fill="none"
-          aria-label="下一站 Nexstep Logo"
+          aria-label={`下一站 ${BRAND_NAME} Logo`}
         >
           <rect x="6" y="6" width="228" height="228" rx="54" fill="#121317" />
           <rect
@@ -77,3 +77,4 @@ export function RibbonLogo({
     </div>
   )
 }
+import { BRAND_NAME } from '../lib/brand'

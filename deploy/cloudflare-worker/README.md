@@ -1,4 +1,4 @@
-# Job-auto 零知识加密云端中转（Cloudflare Worker + KV）
+# Nexstep 零知识加密云端中转（Cloudflare Worker + KV）
 
 本目录包含可直接部署到 Cloudflare Workers 的零知识加密中转服务端代码（[`worker.js`](worker.js)）。
 

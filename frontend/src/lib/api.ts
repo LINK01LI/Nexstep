@@ -143,6 +143,8 @@ export interface ApplicationItem {
   greeting: string
   qa: Record<string, string>
   score: number | null
+  job_status?: string
+  status_reason?: string
 }
 
 export interface Stage5OverviewResponse {
@@ -203,7 +205,10 @@ export interface LlmPresetItem {
   requires_key?: boolean
   api_key_set?: boolean
   api_key_masked?: string
-  hint?: string
+ hint?: string
+  signup_url?: string
+  recommended_model?: string
+  key_placeholder?: string
 }
 
 export interface AppSettingsPayload {
@@ -419,10 +424,11 @@ export const api = {
       method: 'POST',
     }),
 
-  fetchApplications: (params: { status?: string; job_type?: string } = {}) => {
+  fetchApplications: (params: { status?: string; job_type?: string; include_inactive?: boolean } = {}) => {
     const sp = new URLSearchParams()
     if (params.status) sp.set('status', params.status)
     if (params.job_type) sp.set('job_type', params.job_type)
+    if (params.include_inactive) sp.set('include_inactive', 'true')
     return requestJson<{ applications: ApplicationItem[] }>(`/api/applications?${sp.toString()}`)
   },
 
@@ -1049,13 +1055,15 @@ export interface ResumeDocumentData {
   summary: string
   customSections: { id: string; title: string; content: string }[]
   style: {
-    templateId: 'obsidian_column' | 'executive_classic' | 'banner_modern' | 'editorial_academic' | string
+    templateId: 'obsidian_column' | 'executive_classic' | 'banner_modern' | 'editorial_academic' | 'ats_plain_single' | string
     accentColor: string
     fontFamily: 'sans' | 'serif' | 'yahei' | string
     fontSize: number
     lineHeight: number
     sectionGap: number
     pagePadding: number
+    /** ATS template only: show the optional ID photo (hidden by default, never forced). */
+    showPhoto?: boolean
   }
   modules: { id: string; label: string; visible: boolean }[]
 }

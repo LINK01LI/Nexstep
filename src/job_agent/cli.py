@@ -11,6 +11,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from .brand import APP_NAME, EMAIL_SUBJECT_PREFIX
 from .config import get_project_root, load_user_config
 from .db import Database
 from .launcher import bootstrap_workspace, collect_system_status, run_unified_app
@@ -434,8 +435,8 @@ def cmd_listen_inbox(db_path: Path, *, host: str, port: int) -> None:
 
     app = create_inbox_app(db_path=db_path)
     print(
-        f"[Job-auto 本地采集接收服务] 已启动：http://{host}:{port}\n"
-        "请在普通 Edge 浏览器中点击「Job-auto 本地职位采集助手」扩展一键采集当前页，按 Ctrl+C 停止。"
+        f"[{APP_NAME} 本地采集接收服务] 已启动：http://{host}:{port}\n"
+        f"请在普通 Edge 浏览器中点击「{APP_NAME} 本地职位采集助手」扩展一键采集当前页，按 Ctrl+C 停止。"
     )
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
@@ -547,7 +548,7 @@ def cmd_review(db_path: Path, *, host: str, port: int) -> None:
 
     root = get_project_root()
     app = create_review_app(db_path=db_path, output_root=root / "output")
-    print(f"[Job-auto Stage 3 人工复核工作台] 已启动：http://{host}:{port}/review")
+    print(f"[{APP_NAME} Stage 3 人工复核工作台] 已启动：http://{host}:{port}/review")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
@@ -580,7 +581,7 @@ def cmd_digest(db_path: Path, *, min_score: int, top_n: int, send_email: bool) -
     if send_email:
         email_res = send_qq_email_digest(
             cfg,
-            subject=f"Job-auto 每日求职简报 ({res['date']}) · 高分 {res['high_matches']} 岗",
+            subject=f"{APP_NAME} 每日求职简报 ({res['date']}) · 高分 {res['high_matches']} 岗",
             body_text=digest_md,
             html_body=html_body,
         )
@@ -658,7 +659,7 @@ def cmd_reminders(
     email_res: dict[str, Any] | None = None
     if send_email:
         lines = [
-            f"# Job-auto 截止日与跟进提醒（{res['as_of']}）",
+            f"# {APP_NAME} 截止日与跟进提醒（{res['as_of']}）",
             "",
             res["summary_text"],
             "",
@@ -669,7 +670,7 @@ def cmd_reminders(
         ]
         email_res = send_qq_email_digest(
             cfg,
-            subject=f"[Job-auto] 截止日与跟进提醒（{res['total_alerts']} 项）",
+            subject=f"{EMAIL_SUBJECT_PREFIX} 截止日与跟进提醒（{res['total_alerts']} 项）",
             body_text="\n".join(lines),
         )
     print(json.dumps({"status": "ok", **res, "email": email_res}, ensure_ascii=False))
@@ -699,7 +700,7 @@ def cmd_weekly_report(
     if send_email:
         email_res = send_qq_email_digest(
             cfg,
-            subject=f"[Job-auto] 每周求职复盘与调参报告（{report['as_of']}）",
+            subject=f"{EMAIL_SUBJECT_PREFIX} 每周求职复盘与调参报告（{report['as_of']}）",
             body_text=report["markdown"],
         )
     summary = {k: v for k, v in report.items() if k != "markdown"}

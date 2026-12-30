@@ -609,6 +609,7 @@ def push_packages_to_relay(
     *,
     limit: int = 20,
     decision_filter: str = "pending",
+    include_inactive: bool = False,
     project_root: Path | None = None,
 ) -> dict[str, Any]:
     """Encrypt candidate review packages locally and push ciphertexts to the configured relay."""
@@ -635,6 +636,7 @@ def push_packages_to_relay(
         job_type_filter="all",
         min_score=0,
         limit=bounded_limit * 3 if cfg.preferences.custom_filter.enabled else bounded_limit,
+        include_inactive=include_inactive,
     )
     if cfg.preferences.custom_filter.enabled:
         from .filters import matches_custom_filter
@@ -791,12 +793,16 @@ def pull_and_apply_relay_actions(
             tag = "[手机端零知识审阅]"
             reason = f"{tag} {user_reason}".strip() if user_reason else tag
             default_mode = resolve_delivery_mode(cfg, str(detail.get("apply_channel") or ""))
-            dec_res = db.record_decision(
-                package_id=pkg_id,
-                decision=decision,
-                reason=reason,
-                default_mode=default_mode,
-            )
+            try:
+                dec_res = db.record_decision(
+                    package_id=pkg_id,
+                    decision=decision,
+                    reason=reason,
+                    default_mode=default_mode,
+                )
+            except ValueError as exc:
+                skipped.append({"package_id": pkg_id, "reason": "job_inactive", "detail": str(exc)})
+                continue
             applied.append(
                 {
                     "package_id": pkg_id,

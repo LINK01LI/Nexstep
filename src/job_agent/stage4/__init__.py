@@ -9,6 +9,9 @@ from .delivery import (
     open_application_in_edge,
     parse_ncss_detail_html,
     prepare_delivery_bundles,
+    recheck_ncss_active_jobs,
+    recheck_ncss_job,
+    recheck_ncss_job_before_package,
     summarize_delivery_tracker,
 )
 
@@ -21,5 +24,8 @@ __all__ = [
     "open_application_in_edge",
     "parse_ncss_detail_html",
     "prepare_delivery_bundles",
+    "recheck_ncss_active_jobs",
+    "recheck_ncss_job",
+    "recheck_ncss_job_before_package",
     "summarize_delivery_tracker",
 ]

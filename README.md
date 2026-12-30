@@ -11,7 +11,7 @@
     <a href="https://github.com/LINK01LI/Nexstep/issues"><img src="https://img.shields.io/badge/Feedback-功能许愿池-f59e0b?style=for-the-badge" alt="Feature Requests & Issues" /></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.4.2-121317?style=flat-square" alt="Version v1.4.2" />
+    <img src="https://img.shields.io/badge/Version-v1.5.0-121317?style=flat-square" alt="Version v1.5.0" />
     <img src="https://img.shields.io/badge/Desktop-Electron%20%2B%20FastAPI-2e1065?style=flat-square" alt="Electron + FastAPI" />
     <img src="https://img.shields.io/badge/Zero%20Key-采岗%2F初筛%2F排版全免费-059669?style=flat-square" alt="Zero Key Ready" />
     <img src="https://img.shields.io/badge/E2EE-AES--256--GCM-0f766e?style=flat-square" alt="AES-256-GCM" />
@@ -22,7 +22,7 @@
   </p>
   <br />
   <img src="assets/nexstep_demo.gif" alt="Nexstep 实机演示：多源采岗、单页 A4 所见即所得简历定制与投递管线" width="840" />
-  <p><sub>▲ 实机演示（2× 加速）：免 Python 环境双击即用 · 所见即所得单页 A4 简历导出 · 如果对你有帮助，欢迎右上角点一个 ⭐ Star 支持！</sub></p>
+  <p><sub>▲ 实机演示（2× 加速）：免 Python 环境向导安装即用 · 所见即所得单页 A4 简历导出 · 如果对你有帮助，欢迎右上角点一个 ⭐ Star 支持！</sub></p>
 </div>
 
 ---
@@ -30,15 +30,15 @@
 > **为什么做 Nexstep？**
 > 市面上的 AI 求职/简历工具大多按次收费、要求把个人简历上传到云端，还经常替你“编造”不存在的经历和数字。
 > **Nexstep** 是一款完全开源、**Local-First（本地优先）** 的 Windows 独立桌面应用，把「**多源采岗 → 本地规则初筛 → 一岗一页 A4 定制简历 → 人工审阅与垃圾箱 → 投递日历 & 邮箱直投 → Edge 伴侣扩展**」整合进一个软件里：
-> - **免配 API Key 也能用 70% 核心功能**：多渠道采岗、本地初筛打分、4 套单页 A4 简历实时排版导出、投递日历、HR 邮箱直投均 **0 Token / 0 Key**；
-> - **30 秒免费接入 AI**：内置智谱免费模型（`glm-4-flash`）与硅基流动一键引导，也支持「复制提示词去豆包/Kimi 网页版」；
+ > - **免配 API Key 也能用 70% 核心功能**：多渠道采岗、本地初筛打分、5 套单页 A4 简历实时排版导出、投递日历、HR 邮箱直投均 **0 Token / 0 Key**；
+ > - **30 秒配置 AI**：内置阶跃星辰 StepFun 新用户体验额度指引（以官方当前活动为准），也支持「复制提示词去豆包/Kimi 网页版」；
 > - **确定性反幻觉 + 100% 本地隐私**：强制校验 AI 输出绝不编造数字/证书/经历，简历档案、API 密钥与 SQLite 数据库全部留在自己电脑，零埋点。
 
 ## 目录
 
 - [核心特性](#核心特性)
 - [界面与功能一览](#界面与功能一览)
-- [快速开始（零环境 `.exe` 开箱即用）](#快速开始零环境-exe-开箱即用)
+- [快速开始（零环境 Windows 安装向导）](#快速开始零环境-windows-安装向导)
 - [详尽使用指南](#详尽使用指南)
 - [Cloudflare Worker 零知识手机审阅配置](#cloudflare-worker-零知识手机审阅配置)
 - [常用命令行工具（CLI）](#常用命令行工具cli)
@@ -107,15 +107,18 @@
 
 ---
 
-## 快速开始（零环境 `.exe` 开箱即用）
+## 快速开始（零环境 Windows 安装向导）
 
-> **无需安装 Python、Node.js，也无需任何命令行或脚本**——桌面客户端与本地 AI 后端引擎已完整封装进单一 Windows `.exe` 安装包。
+> **无需安装 Python、Node.js，也无需任何命令行或脚本**——桌面客户端与本地 AI 后端引擎已完整封装进单一的 Windows 安装包 `Nexstep-Setup-x.y.z.exe`。
 
-1. 前往本仓库的 **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)** 下载最新版本（可对照同页面的 `SHA256SUMS.txt` 校验文件完整性）：
-   - **`Nexstep Setup *.exe`**：标准 Windows 安装向导，安装过程中可选择**是否同时配置 Nexstep Edge 伴侣扩展**（勾选「是」后会自动解压扩展目录并打开 `edge://extensions` 引导加载）；
-   - **`Nexstep *.exe`**：单文件便携版（Portable），**双击即开即用**，所有个人数据与配置存放在同目录下的 `Nexstep-Data` 文件夹中，不污染系统；
-   - **`Nexstep-Edge-Extension.zip`**（附属产品 · 独立下载）：官方 Edge / Chrome 伴侣扩展独立压缩包，无需重新下载安装包即可单独下载解压加载（详见 [扩展说明](extensions/job_auto_collector/README.md)）。
-2. 首次打开若尚未准备 API Key，可直接在审阅页点击 **「载入示例体验数据」**，完整体验单页简历、月度看板与零知识加密审阅全流程。
+1. 前往本仓库的 **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)** 下载与稳定版本 tag 对应的唯一应用安装包（同页提供 `latest.yml`、`Nexstep-Setup-x.y.z.exe.blockmap` 更新元数据及 `SHA256SUMS.txt` 完整性校验文件）：
+   - **`Nexstep-Setup-x.y.z.exe`**：唯一的 Windows 应用安装包，采用**经典安装向导**（非一键静默安装），可逐步点击「下一步」完成安装；在向导中**可选安装目录**，并可配置数据工作区及可选的 Edge 伴侣扩展；为避免提权后混淆其他 Windows 用户的数据，仅限为当前用户安装，不提供“为所有用户安装”选项；
+   - **`Nexstep-Edge-Extension.zip`**（可选附属下载）：Edge / Chrome 伴侣扩展独立压缩包，**不是应用安装包**，不能替代 `Nexstep-Setup-x.y.z.exe` 启动桌面应用；仅在不想在安装向导中配置扩展时单独下载解压加载（详见 [扩展说明](extensions/job_auto_collector/README.md)）。
+2. 安装向导的数据工作区页面提供三种选择：**复用检测到的现有数据（默认）**、**新建独立工作区**，或**手动选择已有旧版数据目录的绝对路径**。复用检测仅检查固定标准位置（`%APPDATA%\Nexstep\workspace`、`%APPDATA%\Job-auto\workspace`、`%APPDATA%\job-auto-desktop\workspace`，以及安装目录旁的固定旧数据目录 `Job-auto-Data` / `Nexstep-Data` 等固定候选位置）；**安装向导不扫描磁盘、不读取文件内容、不复制/移动/删除任何数据**。安装时只写入非敏感路径指针 `data-root.txt`，首次启动会沿用所选目录中的数据；选择新建时只创建空工作区和标记。
+3. 在应用内检查更新时，仅查询 GitHub **稳定版通道**的最新 Release，并只接受与 tag 版本一致、命名严格匹配 `Nexstep-Setup-x.y.z.exe` 的安装包；不会回退到任意 `.exe` 或其他旧式可执行文件，也不会静默下载或自动安装（发现更新时打开对应的官方下载页）。
+4. 首次打开若尚未准备 API Key，可直接在审阅页点击 **「载入示例体验数据」**，完整体验单页简历、月度看板与零知识加密审阅全流程。
+
+> 说明：以上安装行为依据仓库内安装器脚本、桌面端代码与自动化契约测试描述；发布流程和静态契约测试不等同于已对每个版本完成实机安装验证。
 
 <details>
 <summary>开发者模式：从源码本地调试与构建安装包</summary>
@@ -129,7 +132,7 @@ Windows 本机开发调试需先构建前端静态资源（`cd frontend && npm c
 ```bash
 cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
-cd desktop && npm install && npx electron-builder --win portable nsis --publish never
+cd desktop && npm install && npx electron-builder --win nsis --publish never
 ```
 
 </details>
@@ -148,7 +151,7 @@ cd desktop && npm install && npx electron-builder --win portable nsis --publish 
 ### 第二步：多渠道采集岗位
 
 1. **安装 Nexstep Edge 伴侣扩展（可选附属插件）**：
-   - 方式 A（安装包内选择）：运行 `Nexstep Setup *.exe` 时在提示中选择「是」，安装程序会自动将插件解压至安装目录 `Nexstep-Edge-Extension` 并自动打开目录与 `edge://extensions`，直接拖入即可加载；
+   - 方式 A（安装包内选择）：运行 `Nexstep-Setup-x.y.z.exe` 时在提示中选择「是」，安装程序会将插件复制到安装目录 `Nexstep-Edge-Extension`，并打开该目录与 `edge://extensions` 供你加载；
    - 方式 B（GitHub 独立下载）：在 [GitHub Releases](https://github.com/LINK01LI/Nexstep/releases) 单独下载 `Nexstep-Edge-Extension.zip` 解压后，打开 `edge://extensions` 开启「开发人员模式」→ 点击「加载解压缩的扩展」选择解压目录即可。
 2. **开始采岗**：
    - 在 Nexstep 中启动本地服务后，在你常使用的 Edge 浏览器打开招聘网站搜索页/详情页，点击右上角 **Nexstep 伴侣扩展** 图标即可自动下拉/翻页采集并推送到本地工作区。
@@ -211,9 +214,9 @@ Job-auto/
 ├── desktop/                    # Electron 桌面壳、系统托盘、闪屏页、图标资源与打包配置
 │   ├── assets/                 # App 图标（icon.png / icon.ico / icon.svg）
 │   ├── main.js / preload.js / splash.html / build_backend.py
-│   └── package.json            # electron-builder Windows portable & NSIS 打包定义
+│   └── package.json            # electron-builder Windows NSIS 经典安装向导打包定义
 ├── extensions/
-│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.4.2：采岗采集 + 辅助预填）
+│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.5.0：采岗采集 + 辅助预填）
 ├── deploy/
 │   └── cloudflare-worker/      # Cloudflare Workers 零知识加密中转脚本与部署指南
 ├── config/                     # 仅包含脱敏示例配置（user_config.example.yaml / extensions.example.yaml）

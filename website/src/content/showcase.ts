@@ -8,9 +8,9 @@ export const VIDEO_CHAPTERS: VideoChapter[] = [
   { label: '开场破题', time: 0, desc: '告别云端传简历、按次收费与 AI 虚构' },
   { label: '空间总览', time: 4.2, desc: '16 渠道直连 · 0 Key 起步 · 35s 批量定制' },
   { label: '单页实时编辑', time: 10.0, desc: '所见即所得 A4 灯箱与确定性反幻觉对齐' },
-  { label: '4 套高转化模板', time: 16.9, desc: '曜石双栏 / 经典商务 / 通栏名片 / 学术极简' },
+  { label: '5 套求职模板', time: 16.9, desc: '双栏 / 商务 / 科技时间轴 / 学术极简 / 财会 ATS 单栏' },
   { label: '采岗与投递管线', time: 22.5, desc: '全库零重复收录与四阶段截止日历追踪' },
-  { label: '零门槛与手机审阅', time: 28.2, desc: '智谱 30 秒免费配置与 AES-256-GCM 跨端解密' },
+  { label: '零门槛与手机审阅', time: 28.2, desc: '阶跃星辰体验额度指引与 AES-256-GCM 跨端解密' },
 ];
 
 export type TemplateId = 'obsidian' | 'classic' | 'banner' | 'minimal';
@@ -135,11 +135,11 @@ export const WORKSPACES: WorkspaceItem[] = [
     id: 'insights',
     tab: '复盘洞察与设置',
     title: '求职转化长河与 30 秒新手模型指引',
-    desc: '横向转化漏斗精准定位收集 → 初筛 → 定制 → 投递 → 面试瓶颈；设置中心按直觉划分为 6 大子舱，支持批量上传多份 PDF/Word 母版自动融合，内置智谱免费模型引导。',
+    desc: '横向转化漏斗精准定位收集 → 初筛 → 定制 → 投递 → 面试瓶颈；设置中心按直觉划分为 6 大子舱，支持批量上传多份 PDF/Word 母版自动融合，内置阶跃星辰体验额度指引。',
     points: [
       '支持多份个人旧简历（PDF/Word）一次批量上传智能融合，删档自动重算',
-      '30 秒免费接入智谱 glm-4-flash，或直接复制提示词到豆包/Kimi 网页版',
-      '全套开源代码通过 GitHub Actions 自动化单测与 Windows 签名校验发布',
+      '可配置阶跃星辰 step-3.5-flash（赠送额度以官网活动为准），或复制提示词到豆包/Kimi 网页版',
+      '全套开源代码通过 GitHub Actions 自动化单测、构建与 SHA-256 完整性校验发布',
     ],
     img: './screenshots/v14_insights_dark.png',
   },

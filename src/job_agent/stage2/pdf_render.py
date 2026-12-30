@@ -54,6 +54,31 @@ RESUME_TEMPLATES: list[dict[str, str]] = [
         "accent_hex": "#374151",
         "layout": "centered_serif_editorial",
     },
+    {
+        "id": "ats_plain_single",
+        "name": "底稿蓝 · 财会 ATS 单栏",
+        "tagline": "深海军蓝线性单栏 × 黑白正文 · 参考高校职业指南与 ATS 解析建议",
+        "best_for": "会计/审计/税务/财务管理及财务管培生、四大/八大事务所、银行与央国企校招网申",
+        "style_note": (
+            "面向财会/审计岗位的 A4 单页黑白线性单栏：深海军蓝 #17324D 仅用于姓名、章节标题、"
+            "标签与细线强调，正文约 10.5pt、四边约 16mm 页边距、标准项目符号列表，"
+            "不使用图标/图表/双栏/文本框，证件照默认不展示（可在编辑器内手动开启）。"
+            "版式参考公开职业指南：USC Career Center《Resume Format Guidelines》"
+            "（careers.usc.edu/resources/resume-format-guidelines/）、"
+            "UCLA Career Center《Resume Formatting Tips Checklist》"
+            "（career.ucla.edu/resources/gcs-res-checklist/）、"
+            "SDSU Career Services《Resume Guide for Accounting Students》"
+            "（sacd.sdsu.edu/_resources/files/career/09041-ResumeGuideforAccountingStudents.pdf）、"
+            "Harvard FAS Mignone Center《Harvard College Guide to Creating a Strong Resume》"
+            "（careerservices.fas.harvard.edu/resources/create-a-strong-resume/），"
+            "以及 Greenhouse Support《Unsuccessful resume parse》关于避免分栏、表格、图形照片、"
+            "页眉页脚与格式不一致的解析提示"
+            "（support.greenhouse.io/hc/en-us/articles/200989175-Unsuccessful-resume-parse）。"
+            "独立实现，非上述高校或机构发布或背书的模板。"
+        ),
+        "accent_hex": "#17324D",
+        "layout": "single_column_ats_plain",
+    },
 ]
 
 _LEGACY_TEMPLATE_ALIASES: dict[str, str] = {
@@ -210,6 +235,170 @@ def _template_css_override(template_id: str) -> str:
   .section-title-wrap { border-bottom: 1px solid #1F2937 !important; }
   .exp-org, .edu-school, .skill-label { color: #111827 !important; }
   .skills-box { background: transparent !important; border: none !important; padding: 0 !important; }
+"""
+    if tid == "ats_plain_single":
+        return """
+  /* Template: ats_plain_single ("Ledger Blue" finance/accounting ATS single column) */
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif !important;
+    color: #111827 !important;
+  }
+  .top-stripe { display: none !important; }
+  .resume-page { padding: 16mm 16mm 16mm 16mm !important; }
+  .header {
+    align-items: flex-start !important;
+    text-align: left !important;
+    border-top: 2px solid #17324D !important;
+    border-bottom: 1px solid #17324D !important;
+    padding-top: 2.2mm !important;
+    padding-bottom: 2.8mm !important;
+    gap: 4mm !important;
+  }
+  .header-left { padding-right: 0 !important; }
+  .name-row { align-items: baseline !important; gap: 8px !important; margin-bottom: 1.2mm !important; }
+  .candidate-name {
+    color: #17324D !important;
+    font-size: 20pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+  }
+  .job-intent-badge {
+    display: inline !important;
+    background: transparent !important;
+    color: #111827 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 10.5pt !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+  }
+  .job-intent-badge span { color: #111827 !important; margin-left: 0 !important; font-weight: 600 !important; }
+  .tag-pills { display: flex !important; flex-wrap: wrap !important; gap: 0 2px !important; margin-bottom: 1.4mm !important; }
+  .tag-pill, .tag-pill.highlight {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    color: #111827 !important;
+    font-size: 9.5pt !important;
+    font-weight: 500 !important;
+    padding: 0 !important;
+  }
+  .tag-pill + .tag-pill::before { content: "· "; color: #17324D; }
+  .contact-grid {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 1px 12px !important;
+    color: #111827 !important;
+    font-size: 10pt !important;
+    line-height: 1.4 !important;
+    margin-top: 0.6mm !important;
+  }
+  .contact-item { gap: 0 !important; color: #111827 !important; }
+  .contact-item svg { display: none !important; }
+  .contact-item strong { font-weight: 500 !important; }
+  .contact-item a { color: #17324D !important; }
+  .photo-frame {
+    width: auto !important;
+    height: auto !important;
+    border-radius: 0 !important;
+    border: 1px solid #17324D !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+  }
+  .photo-frame img { display: block !important; width: 64px !important; height: 80px !important; object-fit: cover !important; }
+  .section { margin-bottom: 2.3mm !important; }
+  .section-title-wrap {
+    border-bottom: 1px solid #17324D !important;
+    padding-bottom: 1mm !important;
+    margin-bottom: 1.4mm !important;
+    align-items: baseline !important;
+  }
+  .section-title-wrap::after { display: none !important; }
+  .section-title {
+    color: #17324D !important;
+    font-size: 12pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em !important;
+    gap: 0 !important;
+  }
+  .section-title .bar { display: none !important; }
+  .section-subtitle {
+    color: #4B5563 !important;
+    font-size: 8.5pt !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.06em !important;
+  }
+  .edu-row {
+    display: flex !important;
+    justify-content: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 1mm 8mm !important;
+    white-space: normal !important;
+    font-size: 10.5pt !important;
+    color: #111827 !important;
+  }
+  .edu-school { color: #111827 !important; font-size: 11pt !important; }
+  .edu-major { color: #17324D !important; font-weight: 600 !important; }
+  .edu-time { color: #374151 !important; font-size: 10pt !important; font-weight: 500 !important; }
+  .edu-details { color: #111827 !important; font-size: 10.5pt !important; line-height: 1.36 !important; }
+  .edu-details span.label { color: #111827 !important; }
+  .edu-details p { margin-bottom: 0.4mm !important; }
+  .exp-item { margin-bottom: 1.6mm !important; }
+  .exp-header { margin-bottom: 0.6mm !important; gap: 2mm 4mm !important; flex-wrap: nowrap !important; align-items: baseline !important; }
+  .exp-title-group { flex: 1 1 auto !important; min-width: 0 !important; }
+  .exp-org { color: #111827 !important; font-size: 11pt !important; font-weight: 700 !important; }
+  .exp-role {
+    color: #17324D !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 10.5pt !important;
+    font-weight: 600 !important;
+  }
+  .exp-date { color: #374151 !important; font-size: 10pt !important; font-weight: 500 !important; }
+  .proj-link {
+    color: #17324D !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 10pt !important;
+    font-weight: 500 !important;
+    text-decoration: underline !important;
+  }
+  .proj-link svg { display: none !important; }
+  .bullet-list {
+    list-style: disc !important;
+    padding-left: 16px !important;
+    color: #111827 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.36 !important;
+  }
+  .bullet-list li {
+    padding-left: 0 !important;
+    text-align: left !important;
+    margin-bottom: 0.5mm !important;
+    color: #111827 !important;
+  }
+  .bullet-list li::marker { color: #17324D; }
+  .bullet-list li::before { display: none !important; }
+  .bullet-list strong { color: #111827 !important; }
+  .skills-box {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
+  .skill-line {
+    font-size: 10.5pt !important;
+    line-height: 1.34 !important;
+    color: #111827 !important;
+    margin-bottom: 0.5mm !important;
+  }
+  .skill-label { color: #17324D !important; width: 124px !important; flex: 0 0 124px !important; font-weight: 700 !important; }
+  .skill-desc { color: #111827 !important; }
+  .skill-desc strong { color: #111827 !important; }
 """
     return ""
 
@@ -523,8 +712,13 @@ def render_resume_html(
     compact_level: int = 0,
     intern_availability: str = "",
     template_id: str = "executive_classic",
+    show_photo: bool = False,
 ) -> str:
-    """Build single-page A4 HTML faithfully modeled on user's navy-blue resume template."""
+    """Build single-page A4 HTML faithfully modeled on user's navy-blue resume template.
+
+    'show_photo' only affects the ATS plain template: it hides the optional ID photo by
+    default; other templates keep their existing "show when an avatar exists" behaviour.
+    """
     c = contact or load_safe_display_contact(None)
     esc = html.escape
     selected = list(tailored.get("selected") or [])
@@ -628,9 +822,10 @@ def render_resume_html(
         )
 
     avatar_uri = c.get("avatar_data_uri", "")
+    ats_plain = normalize_template_id(template_id) == "ats_plain_single"
     photo_html = (
         f'<div class="header-right"><div class="photo-frame"><img src="{avatar_uri}" alt="证件照"></div></div>'
-        if avatar_uri
+        if avatar_uri and (show_photo or not ats_plain)
         else ""
     )
 
@@ -1190,6 +1385,7 @@ def render_single_page_resume_pdf(
     contact: dict[str, str] | None = None,
     intern_availability: str = "",
     template_id: str = "executive_classic",
+    show_photo: bool = False,
 ) -> dict[str, Any]:
     """Render HTML resume to A4 PDF and enforce exact 1-page + unclipped + selectable Chinese text."""
     from .tailor import ensure_balanced_experience_selection
@@ -1225,6 +1421,7 @@ def render_single_page_resume_pdf(
             compact_level=compact_level,
             intern_availability=intern_availability,
             template_id=template_id,
+            show_photo=show_photo,
         )
         pdf_bytes, scroll_height = _html_to_pdf_bytes_and_height(html_text)
         output_pdf_path.write_bytes(pdf_bytes)

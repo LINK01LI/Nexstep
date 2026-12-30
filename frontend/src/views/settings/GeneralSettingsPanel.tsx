@@ -31,11 +31,13 @@ export function GeneralSettingsPanel({
           const target = info.installer_url || info.html_url
           if (info.has_update && target) window.open(target, '_blank', 'noopener,noreferrer')
         } else {
-          onToast('暂未检测到 GitHub Release 新版本，可前往 Releases 页面查看', 'info')
+          onToast(`更新检查失败${info.error ? `：${info.error}` : ''}；请稍后重试或前往 Releases 页面`, 'error')
         }
         return
       }
       window.open('https://github.com/LINK01LI/Nexstep/releases', '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      onToast(`更新检查失败：${error instanceof Error ? error.message : '网络异常'}`, 'error')
     } finally {
       setCheckingUpdate(false)
     }

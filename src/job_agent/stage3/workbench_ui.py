@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from ..brand import APP_FULL_NAME, APP_NAME
+
 REVIEW_HTML = """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Ctext x='15' y='22' text-anchor='middle' font-size='18' font-family='sans-serif' font-weight='800' fill='white'%3EJ%3C/text%3E%3Ccircle cx='24.5' cy='8.5' r='2.5' fill='%23f59e0b'/%3E%3C/svg%3E" />
-<title>Job-auto · 智能求职助手 App</title>
+<title>__APP_FULL_NAME__ · 智能求职助手 App</title>
 <style>
   :root {
     --rail: #18181b;
@@ -501,7 +503,7 @@ REVIEW_HTML = """<!DOCTYPE html>
 <div class="app-shell">
   <!-- Charcoal Graphite Slim Rail -->
   <nav class="slim-rail" aria-label="主导航">
-    <div class="rail-logo" title="Job-auto V1.5 · 炭墨金融金实务版" aria-label="Job-auto">
+    <div class="rail-logo" title="__APP_FULL_NAME__ · 本地优先求职工作台" aria-label="__APP_NAME__">
       <svg viewBox="0 0 512 512" width="32" height="32" aria-hidden="true">
         <path d="M202 150 V126 A19 19 0 0 1 221 107 H291 A19 19 0 0 1 310 126 V150" fill="none" stroke="rgba(244,244,245,0.52)" stroke-width="16" stroke-linecap="round"/>
         <rect x="123" y="150" width="266" height="232" rx="44" fill="rgba(255,255,255,0.08)" stroke="rgba(244,244,245,0.38)" stroke-width="16"/>
@@ -525,7 +527,7 @@ REVIEW_HTML = """<!DOCTYPE html>
     <header class="topbar">
       <div>
         <div class="topbar-title">
-          <h1>Job-auto · 智能求职助手 App</h1>
+          <h1>__APP_FULL_NAME__ · 智能求职助手 App</h1>
           <span class="privacy-tag" id="privacyBadge" title="点击查看隐私承诺说明"><span class="privacy-dot"></span>100% 本地 · 零第三方统计</span>
         </div>
         <div id="summaryLine" class="summary-sub">0.8s 缓存首屏加载中...</div>
@@ -586,7 +588,7 @@ REVIEW_HTML = """<!DOCTYPE html>
         </div>
 
         <div id="detailEmpty" class="card">
-          <div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px;">欢迎使用 Job-auto 独立桌面 App（炭墨金融金 · 极简实务版）</div>
+          <div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px;">欢迎使用 __APP_FULL_NAME__ 独立桌面 App（炭墨金融金 · 极简实务版）</div>
           <div style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6;">
             无需提前配好 Gemini Key 或服务器，你可以直接点击下方主按钮载入<b>内置 3 份脱敏示例岗位与单页定制简历 PDF</b> 立刻体验完整交互；也可以随时导入你自己的简历与任意大模型 Key。
           </div>
@@ -3634,4 +3636,4 @@ REVIEW_HTML = """<!DOCTYPE html>
 </script>
 </body>
 </html>
-"""
+""".replace("__APP_FULL_NAME__", APP_FULL_NAME).replace("__APP_NAME__", APP_NAME)

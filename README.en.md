@@ -26,7 +26,7 @@
 
 - [Key Features](#key-features)
 - [Interface Showcase](#interface-showcase)
-- [Quick Start (Zero-Setup Windows `.exe`)](#quick-start-zero-setup-windows-exe)
+- [Quick Start (Zero-Setup Windows Installer)](#quick-start-zero-setup-windows-installer)
 - [Detailed Usage Guide](#detailed-usage-guide)
 - [Zero-Knowledge Mobile Review via Cloudflare Worker](#zero-knowledge-mobile-review-via-cloudflare-worker)
 - [CLI Reference](#cli-reference)
@@ -99,14 +99,18 @@
 
 ---
 
-## Quick Start (Zero-Setup Windows `.exe`)
+## Quick Start (Zero-Setup Windows Installer)
 
-> **No Python, no Node.js, and no `.bat` scripts required** — both the Electron desktop shell and the local FastAPI/AI backend engine are bundled inside a single Windows release executable.
+> **No Python, no Node.js, and no `.bat` scripts required** — both the Electron desktop shell and the local FastAPI/AI backend engine are bundled inside a single Windows installer, `Nexstep-Setup-x.y.z.exe`.
 
-1. Go to the **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)** page and download the latest Windows package (you can verify integrity against `SHA256SUMS.txt` on the same release):
-   - **`Job-auto Setup 1.8.0.exe`**: Standard Windows installer wizard with Desktop / Start Menu shortcuts.
-   - **`Job-auto 1.8.0.exe`**: Single-file Portable executable — **double-click and run**; user data is stored neatly beside the executable in `Job-auto-Data`.
-2. On first launch without an API key, click **"载入示例体验数据"** (Load Demo Data) on the review screen to explore every feature immediately.
+1. Go to the **[GitHub Releases](https://github.com/LINK01LI/Nexstep/releases)** page and download the single application installer matching the stable version tag (the same release also publishes `latest.yml`, `Nexstep-Setup-x.y.z.exe.blockmap` update metadata, and `SHA256SUMS.txt` for integrity verification):
+   - **`Nexstep-Setup-x.y.z.exe`**: the only Windows application installer. It uses a **classic installation wizard** (not a one-click installer): step through the wizard, optionally choose a different installation directory, configure the data workspace, and opt in to the Edge companion extension. It installs **for the current Windows user only**, avoiding elevated administrator accounts and their unrelated AppData; there is no all-users installation choice;
+   - **`Nexstep-Edge-Extension.zip`** (optional companion download): standalone Edge / Chrome companion extension archive. It is **not an application installer** and cannot replace `Nexstep-Setup-x.y.z.exe` to run the desktop app; use it only if you prefer loading the extension manually instead of configuring it in the wizard.
+2. The installer's data workspace page offers three choices: **reuse detected existing data (default)**, **create a new independent workspace**, or **manually choose the absolute path of an existing legacy data directory**. Detection checks only fixed standard locations (`%APPDATA%\Nexstep\workspace`, `%APPDATA%\Job-auto\workspace`, `%APPDATA%\job-auto-desktop\workspace`, plus fixed legacy data folders adjacent to the install directory such as `Job-auto-Data` and `Nexstep-Data`). The installer **never scans disks, reads file contents, or copies/moves/deletes data**; installation only writes the non-sensitive `data-root.txt` pointer, and the app opens the selected workspace in place on first launch. Creating a new workspace only creates an empty directory and marker.
+3. The in-app update check queries only the GitHub **stable channel** latest release and accepts only a canonical `Nexstep-Setup-x.y.z.exe` whose version matches the release tag. It never falls back to arbitrary `.exe` files or legacy executables, and never downloads or installs silently (when an update exists, it opens the official download page).
+4. On first launch without an API key, click **"载入示例体验数据"** (Load Demo Data) on the review screen to explore every feature immediately.
+
+> Note: This describes the installer script, desktop code, and automated contract tests in the repository; it is not a claim that every release has been verified by a real-machine installation.
 
 <details>
 <summary>Developer Mode: Run from Source & Build Windows Installers</summary>
@@ -120,7 +124,7 @@ For local Windows development, build the frontend bundle first (`cd frontend && 
 ```bash
 cd frontend && npm ci && npm run build && cd ..
 python desktop/build_backend.py
-cd desktop && npm install && npx electron-builder --win portable nsis --publish never
+cd desktop && npm install && npx electron-builder --win nsis --publish never
 ```
 
 </details>
@@ -138,9 +142,9 @@ cd desktop && npm install && npx electron-builder --win portable nsis --publish 
 
 ### Step 2: Collect Job Listings
 
-1. **Load the Companion Browser Extension**:
-   - Open Microsoft Edge -> navigate to `edge://extensions` -> enable **Developer mode**.
-   - Click **Load unpacked** and select `resources/extensions/job_auto_collector/` inside your installed app folder (or `extensions/job_auto_collector/` in the source tree).
+1. **Load the Optional Companion Browser Extension**:
+   - During installation, the wizard can optionally copy the extension to `Nexstep-Edge-Extension` and open `edge://extensions`; alternatively download `Nexstep-Edge-Extension.zip` from Releases and extract it.
+   - Open Microsoft Edge -> navigate to `edge://extensions` -> enable **Developer mode** -> click **Load unpacked** and select the extracted folder (or `resources/extensions/job_auto_collector/` inside your installed app folder).
 2. **Capture Listings**:
    - Use **More Tools -> Launch Collector Browser (9222)** or click the extension icon while browsing supported job boards to push structured listings into the local workbench, or sync configured campus/public sources.
 
@@ -195,7 +199,7 @@ Job-auto/
 ├── desktop/                    # Electron desktop shell, tray, splash, icons & PyInstaller/NSIS builders
 │   ├── assets/                 # App icons (icon.png / icon.ico / icon.svg)
 │   ├── main.js / preload.js / splash.html / build_backend.py
-│   └── package.json            # electron-builder Windows portable & NSIS config
+│   └── package.json            # electron-builder Windows NSIS classic-wizard config
 ├── extensions/
 │   └── job_auto_collector/     # Edge/Chrome companion extension (v1.4.1: capture + autofill)
 ├── deploy/

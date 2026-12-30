@@ -5,12 +5,15 @@ rootDir = fso.GetParentFolderName(desktopDir)
 WshShell.CurrentDirectory = desktopDir
 
 electronExe = desktopDir & "\node_modules\electron\dist\electron.exe"
-packedExe = desktopDir & "\dist\win-unpacked\Job-auto.exe"
+packedExe = desktopDir & "\dist\win-unpacked\Nexstep.exe"
+packedLegacyExe = desktopDir & "\dist\win-unpacked\Job-auto.exe"
 
 If fso.FileExists(electronExe) Then
     WshShell.Run """" & electronExe & """ """ & desktopDir & """", 0, False
 ElseIf fso.FileExists(packedExe) Then
     WshShell.Run """" & packedExe & """", 1, False
+ElseIf fso.FileExists(packedLegacyExe) Then
+    WshShell.Run """" & packedLegacyExe & """", 1, False
 Else
     WshShell.CurrentDirectory = rootDir
     WshShell.Run """" & rootDir & "\start.bat""", 1, False

@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .brand import APP_FULL_NAME
 from .db import Database
 
 
@@ -118,7 +119,7 @@ def _render_demo_pdf(
         y,
     )
 
-    draw.text((78, h - 64), "Job-auto 独立桌面求职助手 · 零配置脱敏示例演示页", fill="#9CA3AF", font=f_small)
+    draw.text((78, h - 64), f"{APP_FULL_NAME} 独立桌面求职助手 · 零配置脱敏示例演示页", fill="#9CA3AF", font=f_small)
     img.save(str(pdf_path), "PDF", resolution=150.0)
 
 

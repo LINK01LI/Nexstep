@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from ..brand import EMAIL_SUBJECT_PREFIX
 from ..config import UserConfig, get_project_root, load_user_config
 from ..db import Database
 from ..llm.base import LLMProvider
@@ -28,7 +29,12 @@ from ..sources.zhaopin_public import ZhaopinPublicAdapter
 from ..stage2.prefilter import select_prefilter_candidates
 from ..stage2.tailor import build_package_for_match
 from ..stage3.digest import build_daily_digest, render_daily_email_html, send_qq_email_digest
-from ..stage4.delivery import cleanup_restricted_university_jobs, prepare_delivery_bundles
+from ..stage4.delivery import (
+    cleanup_restricted_university_jobs,
+    prepare_delivery_bundles,
+    recheck_ncss_active_jobs,
+    recheck_ncss_job,
+)
 from .analytics import build_weekly_report, collect_reminders
 
 
@@ -413,6 +419,10 @@ def run_daily_cycle(
     send_email: bool = False,
     send_reminder: bool = False,
     sync_relay: bool = True,
+    recheck_ncss: bool = True,
+    ncss_recheck_limit: int = 5,
+    ncss_recheck_min_interval_hours: float = 24.0,
+    ncss_client: httpx.Client | None = None,
     llm_provider: LLMProvider | None = None,
     refresh_progress: bool = True,
 ) -> dict[str, Any]:
@@ -444,6 +454,24 @@ def run_daily_cycle(
             )
         else:
             steps["edge_takeover"] = {"skipped": True}
+
+        if recheck_ncss:
+            try:
+                steps["ncss_recheck"] = recheck_ncss_active_jobs(
+                    db,
+                    limit=ncss_recheck_limit,
+                    min_interval_hours=ncss_recheck_min_interval_hours,
+                    client=ncss_client,
+                )
+            except (httpx.HTTPError, OSError, ValueError) as exc:
+                steps["ncss_recheck"] = {
+                    "checked": 0,
+                    "marked_expired": 0,
+                    "expired_job_ids": [],
+                    "errors": [str(exc)],
+                }
+        else:
+            steps["ncss_recheck"] = {"skipped": True}
 
         steps["cleanup_restricted"] = cleanup_restricted_university_jobs(db)
 
@@ -570,6 +598,17 @@ def run_daily_cycle(
                     pending_pairs = [(j, m) for _, j, m in filtered_pairs[:package_limit]]
                 else:
                     pending_pairs = raw_pending_pairs[:package_limit]
+                # Verify fresh NCSS rows selected for this batch before any LLM call.
+                if recheck_ncss and pending_pairs:
+                    verified_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+                    for job_dict, match_row in pending_pairs:
+                        if str(job_dict.get("source") or "").strip().lower() != "ncss":
+                            verified_pairs.append((job_dict, match_row))
+                            continue
+                        check = recheck_ncss_job(db, int(job_dict["id"]), client=ncss_client)
+                        if str(check.get("status") or "") == "active":
+                            verified_pairs.append((job_dict, match_row))
+                    pending_pairs = verified_pairs
                 built_count = 0
                 tailor_errors: list[str] = []
 
@@ -695,7 +734,7 @@ def run_daily_cycle(
                 level="urgent" if reminders["total_alerts"] > 0 else "info",
                 action_tab="detail" if digest["packages_count"] > 0 else "insights",
                 payload={"date": digest["date"], "packages_count": digest["packages_count"]},
-                email_subject=f"[Job-auto] 每日求职汇总与提醒（{digest['date']}）",
+                email_subject=f"{EMAIL_SUBJECT_PREFIX} 每日求职汇总与提醒（{digest['date']}）",
                 body_text=email_body if (send_email or send_reminder) else notify_summary,
                 html_body=email_html if (send_email or send_reminder) else None,
                 force_email=bool(send_email),
@@ -733,6 +772,7 @@ def tailor_single_job(
     prompts_root: Path,
     root: Path | None = None,
     llm_provider: LLMProvider | None = None,
+    ncss_client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     """Build a tailored single-page resume package for a specific user-chosen job using local prefilter score + LLM tailor."""
     import json
@@ -753,6 +793,17 @@ def tailor_single_job(
         job_dict["cities"] = json.loads(job_dict.get("cities_json") or "[]")
     except json.JSONDecodeError:
         job_dict["cities"] = []
+
+    job_status = str(job_dict.get("status") or "")
+    if job_status != "active":
+        reason_text = str(job_dict.get("status_reason") or "").strip()
+        suffix = f"（{reason_text}）" if reason_text else ""
+        raise ValueError(f"岗位当前状态为 {job_status}{suffix}，禁止生成新投递包")
+    if str(job_dict.get("source") or "").strip().lower() == "ncss":
+        check = recheck_ncss_job(db, int(job_id), client=ncss_client)
+        if str(check.get("status") or "") != "active":
+            reason_text = str(check.get("reason") or "职位已下线")
+            raise ValueError(f"NCSS 岗位状态为 {check.get('status')}（{reason_text}），禁止生成新投递包")
 
     existing = db.find_existing_package_location(
         job_id=int(job_id),

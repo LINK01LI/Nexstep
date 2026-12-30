@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     industry TEXT NOT NULL DEFAULT '',
     company_logo_url TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'active',
+    status_reason TEXT NOT NULL DEFAULT '',
+    status_checked_at TEXT NOT NULL DEFAULT '',
+    status_changed_at TEXT NOT NULL DEFAULT '',
     dedup_hash TEXT NOT NULL UNIQUE,
     priority_rank INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -60,6 +63,18 @@ CREATE INDEX IF NOT EXISTS idx_jobs_status_job_type ON jobs(status, job_type);
 CREATE INDEX IF NOT EXISTS idx_jobs_status_id ON jobs(status, id DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_url ON jobs(url);
+
+CREATE TABLE IF NOT EXISTS job_status_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    from_status TEXT NOT NULL DEFAULT '',
+    to_status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    changed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_job_status_events_job_id_id ON job_status_events(job_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS matches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,11 +203,46 @@ class Database:
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
+    def _backup_before_schema_upgrade(self) -> None:
+        """Create one consistent, local-only snapshot before altering a legacy jobs table."""
+        if not self.db_path.is_file() or self.db_path.stat().st_size == 0:
+            return
+        with self.connect() as conn:
+            tables = {
+                str(row[0])
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            if "jobs" not in tables:
+                return
+            columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(jobs)")}
+            if {"status_reason", "status_checked_at", "status_changed_at"}.issubset(columns):
+                return
+            integrity = str(conn.execute("PRAGMA integrity_check").fetchone()[0])
+            if integrity != "ok":
+                raise RuntimeError("原岗位数据库完整性检查失败，已停止升级；原库未修改")
+            backup_dir = self.db_path.parent / "backups"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            target = backup_dir / f"job_agent.before-status-v1.{stamp}.db"
+            suffix = 1
+            while target.exists():
+                target = backup_dir / f"job_agent.before-status-v1.{stamp}.{suffix}.db"
+                suffix += 1
+            # Online backup includes committed WAL pages; never raw-copy a live database.
+            with sqlite3.connect(target) as backup:
+                conn.backup(backup)
+            if target.stat().st_size == 0:
+                raise RuntimeError("升级前数据库备份失败，已停止升级；原库未修改")
+
     def init_schema(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._backup_before_schema_upgrade()
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
             self._ensure_column(conn, "jobs", "company_logo_url", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "jobs", "status_reason", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "jobs", "status_checked_at", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "jobs", "status_changed_at", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "company_verifications", "logo_url", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "packages", "is_manual", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(conn, "packages", "deleted_at", "TEXT NOT NULL DEFAULT ''")
@@ -241,6 +291,145 @@ class Database:
             )
 
     @staticmethod
+    def _insert_status_event(
+        conn: sqlite3.Connection,
+        *,
+        job_id: int,
+        from_status: str,
+        to_status: str,
+        reason: str,
+        source: str,
+        changed_at: str,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO job_status_events (
+                job_id, from_status, to_status, reason, source, changed_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (int(job_id), from_status, to_status, reason, source, changed_at),
+        )
+
+    def _mark_job_expired_tx(
+        self,
+        conn: sqlite3.Connection,
+        job_id: int,
+        *,
+        reason: str,
+        source: str,
+        checked_at: str,
+    ) -> dict[str, Any]:
+        row = conn.execute(
+            "SELECT status, source FROM jobs WHERE id = ?",
+            (int(job_id),),
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"Job not found: {job_id}")
+        old_status = str(row["status"] or "")
+        eff_source = source or str(row["source"] or "")
+        if old_status == "expired":
+            conn.execute(
+                """
+                UPDATE jobs
+                SET status_reason = ?, status_checked_at = ?
+                WHERE id = ?
+                """,
+                (reason, checked_at, int(job_id)),
+            )
+            changed = False
+        else:
+            conn.execute(
+                """
+                UPDATE jobs
+                SET status = 'expired', status_reason = ?, status_checked_at = ?,
+                    status_changed_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (reason, checked_at, checked_at, checked_at, int(job_id)),
+            )
+            self._insert_status_event(
+                conn,
+                job_id=int(job_id),
+                from_status=old_status,
+                to_status="expired",
+                reason=reason,
+                source=eff_source,
+                changed_at=checked_at,
+            )
+            changed = True
+        return {
+            "job_id": int(job_id),
+            "from_status": old_status,
+            "to_status": "expired",
+            "changed": changed,
+            "reason": reason,
+            "checked_at": checked_at,
+        }
+
+    def mark_job_expired(
+        self,
+        job_id: int,
+        *,
+        reason: str = "job_offline",
+        source: str = "",
+        checked_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Mark one job expired and record its status event in the same transaction."""
+        ts = checked_at or utc_now_iso()
+        with self.connect() as conn:
+            return self._mark_job_expired_tx(
+                conn,
+                int(job_id),
+                reason=reason,
+                source=source,
+                checked_at=ts,
+            )
+
+    def mark_job_status_checked(
+        self,
+        job_id: int,
+        *,
+        checked_at: str | None = None,
+    ) -> None:
+        """Record a successful detail-page verification without changing job status."""
+        ts = checked_at or utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET status_checked_at = ? WHERE id = ?",
+                (ts, int(job_id)),
+            )
+            if not cur.rowcount:
+                raise LookupError(f"Job not found: {job_id}")
+
+    def list_job_status_events(
+        self,
+        job_id: int | None = None,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            if job_id is None:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM job_status_events
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (int(limit),),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM job_status_events
+                    WHERE job_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (int(job_id), int(limit)),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    @staticmethod
     def _lookup_canonical_record(
         by_canonical: dict[str, dict[str, Any]],
         *,
@@ -276,7 +465,13 @@ class Database:
             by_canonical: dict[str, dict[str, Any]] = {}
             by_url: dict[str, dict[str, Any]] = {}
             for row in conn.execute(
-                "SELECT id, dedup_hash, company, title, job_type, url, apply_target, cities_json, priority_rank, length(jd_text) AS jd_len, deadline, company_logo_url FROM jobs"
+                """
+                SELECT id, dedup_hash, company, title, job_type, url, apply_target,
+                       cities_json, priority_rank, length(jd_text) AS jd_len, deadline,
+                       company_logo_url, source, source_job_id, status, status_reason,
+                       status_checked_at, status_changed_at
+                FROM jobs
+                """
             ):
                 rec = {
                     "id": int(row["id"]),
@@ -287,6 +482,12 @@ class Database:
                     "jd_len": int(row["jd_len"] or 0),
                     "deadline": row["deadline"] or "",
                     "company_logo_url": row["company_logo_url"] or "",
+                    "source": str(row["source"] or ""),
+                    "source_job_id": str(row["source_job_id"] or ""),
+                    "status": str(row["status"] or "active"),
+                    "status_reason": str(row["status_reason"] or ""),
+                    "status_checked_at": str(row["status_checked_at"] or ""),
+                    "status_changed_at": str(row["status_changed_at"] or ""),
                 }
                 by_hash[row["dedup_hash"]] = rec
                 ckey = compute_canonical_key(
@@ -323,14 +524,18 @@ class Database:
 
                 new_cities = list(dict.fromkeys(item.get("cities") or []))
                 incoming_logo = str(item.get("company_logo_url") or "").strip()
+                incoming_status = str(item.get("status") or "active")
+                incoming_reason = str(item.get("status_reason") or "")
+                incoming_checked_at = str(item.get("status_checked_at") or "")
                 if existing is None:
                     cur = conn.execute(
                         """
                         INSERT INTO jobs (
                             source, source_job_id, company, title, cities_json, job_type,
                             jd_text, url, apply_channel, apply_target, deadline, industry,
-                            company_logo_url, status, dedup_hash, priority_rank, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            company_logo_url, status, status_reason, status_checked_at,
+                            status_changed_at, dedup_hash, priority_rank, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             item["source"],
@@ -346,15 +551,30 @@ class Database:
                             item.get("deadline", ""),
                             item.get("industry", ""),
                             incoming_logo,
-                            item.get("status", "active"),
+                            incoming_status,
+                            incoming_reason,
+                            incoming_checked_at
+                            or (now if incoming_status != "active" else ""),
+                            str(item.get("status_changed_at") or "") or now,
                             dedup_hash,
                             int(item.get("priority_rank", 0)),
                             now,
                             now,
                         ),
                     )
+                    new_job_id = int(cur.lastrowid)
+                    if incoming_status != "active":
+                        self._insert_status_event(
+                            conn,
+                            job_id=new_job_id,
+                            from_status="",
+                            to_status=incoming_status,
+                            reason=incoming_reason,
+                            source=str(item.get("source") or ""),
+                            changed_at=str(item.get("status_changed_at") or "") or now,
+                        )
                     rec = {
-                        "id": int(cur.lastrowid),
+                        "id": new_job_id,
                         "company_canon": comp_canon,
                         "title": item.get("title", ""),
                         "cities_json": json.dumps(new_cities, ensure_ascii=False),
@@ -362,6 +582,13 @@ class Database:
                         "jd_len": len(item.get("jd_text", "")),
                         "deadline": item.get("deadline", ""),
                         "company_logo_url": incoming_logo,
+                        "source": str(item.get("source") or ""),
+                        "source_job_id": str(item.get("source_job_id", "")),
+                        "status": incoming_status,
+                        "status_reason": incoming_reason,
+                        "status_checked_at": incoming_checked_at
+                        or (now if incoming_status != "active" else ""),
+                        "status_changed_at": str(item.get("status_changed_at") or "") or now,
                     }
                     by_hash[dedup_hash] = rec
                     ckey = compute_canonical_key(
@@ -396,6 +623,39 @@ class Database:
                 should_set_logo = bool(
                     incoming_logo and not str(existing.get("company_logo_url") or "").strip()
                 )
+                old_status = str(existing.get("status") or "active")
+                incoming_source = str(item.get("source") or "")
+                same_source = incoming_source == str(existing.get("source") or "")
+                new_status = old_status
+                new_reason = str(existing.get("status_reason") or "")
+                new_checked_at = str(existing.get("status_checked_at") or "")
+                new_changed_at = str(existing.get("status_changed_at") or "")
+                status_transition = False
+                status_meta_changed = False
+                if incoming_status == "expired" and same_source and old_status in {"active", "expired"}:
+                    if old_status != "expired":
+                        new_status = "expired"
+                        new_reason = incoming_reason or (
+                            "职位已下线" if incoming_source == "ncss" else "job_offline"
+                        )
+                        new_checked_at = incoming_checked_at or now
+                        new_changed_at = now
+                        status_transition = True
+                    else:
+                        cand_reason = incoming_reason or new_reason
+                        cand_checked = incoming_checked_at or new_checked_at
+                        if cand_reason != new_reason or cand_checked != new_checked_at:
+                            new_reason = cand_reason
+                            new_checked_at = cand_checked
+                            status_meta_changed = True
+                elif (
+                    incoming_status == "active"
+                    and old_status == "active"
+                    and incoming_checked_at
+                    and incoming_checked_at != new_checked_at
+                ):
+                    new_checked_at = incoming_checked_at
+                    status_meta_changed = True
                 if (
                     merged_cities != old_cities
                     or should_upgrade_channel
@@ -403,8 +663,20 @@ class Database:
                     or should_repair_title
                     or should_set_logo
                     or (new_deadline != (existing["deadline"] or ""))
+                    or status_transition
+                    or status_meta_changed
                 ):
                     final_title = new_title if should_repair_title else old_title
+                    if status_transition:
+                        self._insert_status_event(
+                            conn,
+                            job_id=int(existing["id"]),
+                            from_status=old_status,
+                            to_status=new_status,
+                            reason=new_reason,
+                            source=incoming_source,
+                            changed_at=now,
+                        )
                     if should_upgrade_channel:
                         conn.execute(
                             """
@@ -413,7 +685,8 @@ class Database:
                                 apply_channel = ?, apply_target = ?, priority_rank = ?,
                                 jd_text = CASE WHEN length(?) > length(jd_text) THEN ? ELSE jd_text END,
                                 company_logo_url = CASE WHEN company_logo_url = '' AND ? != '' THEN ? ELSE company_logo_url END,
-                                deadline = ?, updated_at = ?
+                                deadline = ?, status = ?, status_reason = ?,
+                                status_checked_at = ?, status_changed_at = ?, updated_at = ?
                             WHERE id = ?
                             """,
                             (
@@ -430,11 +703,17 @@ class Database:
                                 incoming_logo,
                                 incoming_logo,
                                 new_deadline,
+                                new_status,
+                                new_reason,
+                                new_checked_at,
+                                new_changed_at,
                                 now,
                                 existing["id"],
                             ),
                         )
                         existing["priority_rank"] = new_rank
+                        existing["source"] = incoming_source
+                        existing["source_job_id"] = str(item.get("source_job_id", ""))
                     else:
                         conn.execute(
                             """
@@ -442,7 +721,8 @@ class Database:
                             SET title = ?, cities_json = ?,
                                 jd_text = CASE WHEN length(?) > length(jd_text) THEN ? ELSE jd_text END,
                                 company_logo_url = CASE WHEN company_logo_url = '' AND ? != '' THEN ? ELSE company_logo_url END,
-                                deadline = ?, updated_at = ?
+                                deadline = ?, status = ?, status_reason = ?,
+                                status_checked_at = ?, status_changed_at = ?, updated_at = ?
                             WHERE id = ?
                             """,
                             (
@@ -453,6 +733,10 @@ class Database:
                                 incoming_logo,
                                 incoming_logo,
                                 new_deadline,
+                                new_status,
+                                new_reason,
+                                new_checked_at,
+                                new_changed_at,
                                 now,
                                 existing["id"],
                             ),
@@ -464,6 +748,10 @@ class Database:
                     if should_set_logo:
                         existing["company_logo_url"] = incoming_logo
                     existing["deadline"] = new_deadline
+                    existing["status"] = new_status
+                    existing["status_reason"] = new_reason
+                    existing["status_checked_at"] = new_checked_at
+                    existing["status_changed_at"] = new_changed_at
                     updated += 1
                 else:
                     skipped += 1
@@ -587,7 +875,7 @@ class Database:
     ) -> int:
         with self.connect() as conn:
             job_row = conn.execute(
-                "SELECT company, title FROM jobs WHERE id = ?",
+                "SELECT company, title, status FROM jobs WHERE id = ?",
                 (job_id,),
             ).fetchone()
         existing = self.find_existing_package_location(
@@ -597,6 +885,8 @@ class Database:
         )
         if existing is not None:
             return int(existing["package_id"])
+        if job_row is not None and str(job_row["status"] or "") != "active":
+            raise ValueError(f"岗位状态为 {job_row['status']}，禁止生成新投递包")
         with self.connect() as conn:
             cur = conn.execute(
                 """
@@ -628,13 +918,15 @@ class Database:
         master_version_id: int,
         min_score: int,
         limit: int = 20,
+        include_inactive: bool = False,
     ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
         with self.connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT m.*, j.source AS j_source, j.company AS j_company, j.title AS j_title,
                        j.cities_json AS j_cities_json, j.job_type AS j_job_type,
-                       j.jd_text AS j_jd_text, j.url AS j_url, j.apply_channel AS j_apply_channel
+                       j.jd_text AS j_jd_text, j.url AS j_url, j.apply_channel AS j_apply_channel,
+                       j.status AS j_status, j.status_reason AS j_status_reason
                 FROM matches m
                 JOIN jobs j ON j.id = m.job_id
                 LEFT JOIN packages p ON p.match_id = m.id
@@ -642,6 +934,7 @@ class Database:
                   AND m.rule_pass = 1
                   AND m.score >= ?
                   AND p.id IS NULL
+                  {"" if include_inactive else "AND j.status = 'active'"}
                 ORDER BY m.score DESC, m.id DESC
                 LIMIT ?
                 """,
@@ -660,6 +953,8 @@ class Database:
                 "jd_text": d.pop("j_jd_text"),
                 "url": d.pop("j_url"),
                 "apply_channel": d.pop("j_apply_channel"),
+                "status": d.pop("j_status"),
+                "status_reason": d.pop("j_status_reason"),
             }
             results.append((job_dict, d))
         return results
@@ -671,12 +966,13 @@ class Database:
         job_type_filter: str = "all",
         min_score: int = 0,
         limit: int = 100,
+        include_inactive: bool = False,
     ) -> list[dict[str, Any]]:
         """List generated packages with job, match, latest decision, and application status."""
         norm_type = normalize_job_type_filter(job_type_filter)
         with self.connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT p.id AS package_id,
                        p.job_id,
                        p.match_id,
@@ -704,6 +1000,9 @@ class Database:
                        j.apply_target,
                        j.company_logo_url,
                        j.status AS job_status,
+                       j.status_reason,
+                       j.status_checked_at,
+                       j.status_changed_at,
                        j.jd_text,
                        COALESCE(
                            (SELECT d.decision FROM decisions d
@@ -728,6 +1027,7 @@ class Database:
                 JOIN jobs j ON j.id = p.job_id
                 WHERE COALESCE(p.deleted_at, '') = ''
                   AND (m.score >= ? OR COALESCE(p.is_manual, 0) = 1)
+                  {"" if include_inactive else "AND j.status = 'active'"}
                 ORDER BY m.score DESC, p.id DESC
                 LIMIT ?
                 """,
@@ -1058,6 +1358,9 @@ class Database:
                        j.apply_target,
                        j.company_logo_url,
                        j.status AS job_status,
+                       j.status_reason,
+                       j.status_checked_at,
+                       j.status_changed_at,
                        j.jd_text,
                        COALESCE(
                            (SELECT d.decision FROM decisions d
@@ -1118,7 +1421,8 @@ class Database:
         with self.connect() as conn:
             pkg = conn.execute(
                 """
-                SELECT p.id, p.job_id, j.apply_channel
+                SELECT p.id, p.job_id, j.apply_channel, j.status AS job_status,
+                       j.status_reason AS job_status_reason
                 FROM packages p
                 JOIN jobs j ON j.id = p.job_id
                 WHERE p.id = ?
@@ -1127,6 +1431,12 @@ class Database:
             ).fetchone()
             if pkg is None:
                 raise LookupError(f"Package not found: {package_id}")
+            if decision == "approve" and str(pkg["job_status"] or "") != "active":
+                reason_txt = str(pkg["job_status_reason"] or "").strip()
+                suffix = f"（{reason_txt}）" if reason_txt else ""
+                raise ValueError(
+                    f"岗位状态为 {pkg['job_status']}{suffix}，禁止审批通过"
+                )
 
             cur = conn.execute(
                 """
@@ -1215,11 +1525,14 @@ class Database:
         status: str | None = None,
         job_type: str | None = None,
         limit: int = 200,
+        include_inactive: bool = False,
     ) -> list[dict[str, Any]]:
         """List Stage 3/4 delivery queue rows joined with job and package paths."""
         sql = """
             SELECT a.*, j.company, j.title, j.cities_json, j.job_type, j.url, j.source,
                    j.apply_channel, j.apply_target, j.company_logo_url, j.deadline, j.jd_text,
+                   j.status AS job_status, j.status_reason,
+                   j.status_checked_at, j.status_changed_at,
                    p.resume_pdf_path, p.greeting, p.qa_json, m.score
             FROM applications a
             JOIN jobs j ON j.id = a.job_id
@@ -1228,6 +1541,8 @@ class Database:
         """
         clauses: list[str] = []
         params: list[Any] = []
+        if not include_inactive:
+            clauses.append("j.status = 'active'")
         if status:
             clauses.append("a.status = ?")
             params.append(status)
@@ -1296,11 +1611,19 @@ class Database:
         submitted_at = now if status == "已投递" else ""
         with self.connect() as conn:
             existing = conn.execute(
-                "SELECT id, submitted_at, notes FROM applications WHERE id = ?",
+                """SELECT a.id, a.submitted_at, a.notes, a.status AS application_status,
+                          j.status AS job_status, j.status_reason
+                   FROM applications a JOIN jobs j ON j.id = a.job_id WHERE a.id = ?""",
                 (application_id,),
             ).fetchone()
             if existing is None:
                 raise LookupError(f"Application not found: {application_id}")
+            if (
+                str(existing["job_status"] or "") != "active"
+                and status != "已归档"
+                and str(existing["application_status"] or "") != status
+            ):
+                raise ValueError("岗位已失效，历史申请不可推进投递状态；可保留原记录或明确归档")
             keep_submitted = existing["submitted_at"] or submitted_at
             keep_notes = existing["notes"] if notes is None else notes
             conn.execute(
@@ -1614,7 +1937,7 @@ class Database:
 
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id, deadline FROM jobs WHERE status = 'active' AND deadline != ''"
+                "SELECT id, deadline, source FROM jobs WHERE status = 'active' AND deadline != ''"
             ).fetchall()
             for row in rows:
                 text = str(row["deadline"] or "").strip()
@@ -1630,10 +1953,14 @@ class Database:
                 if dl_date < ref_day:
                     expired_ids.append(int(row["id"]))
 
-            if expired_ids:
-                conn.executemany(
-                    "UPDATE jobs SET status = 'expired', updated_at = ? WHERE id = ?",
-                    [(now, jid) for jid in expired_ids],
+            sources = {int(r["id"]): str(r["source"] or "") for r in rows}
+            for jid in expired_ids:
+                self._mark_job_expired_tx(
+                    conn,
+                    jid,
+                    reason="deadline_passed",
+                    source=sources.get(jid, ""),
+                    checked_at=now,
                 )
 
         return {"checked": len(rows), "archived": len(expired_ids)}

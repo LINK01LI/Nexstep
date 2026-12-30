@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { MORPH_SPRING } from '../lib/motion'
+import { BRAND_FULL_NAME } from '../lib/brand'
 import { cn } from '../lib/utils'
 import { RibbonLogo } from '../components/RibbonLogo'
 import { StatusBadge } from '../components/primitives/StatusBadge'
@@ -97,7 +98,7 @@ export function SpatialHubView({
     {
       id: 'review',
       title: '人工审阅台',
-      subtitle: '4 套 A4 定制简历模板灯箱 · 完整 JD 与 Fact-Check 校对',
+      subtitle: '5 套 A4 定制简历模板灯箱 · 完整 JD 与 Fact-Check 校对',
       metric: pendingCount > 0 ? `${pendingCount} 份待拍板` : '已清零',
       badgeTone: pendingCount > 0 ? 'amber' : 'emerald',
       icon: FileCheck2,
@@ -108,7 +109,7 @@ export function SpatialHubView({
       tag: '核心工作区',
       telemetry: [
         { label: '待审申请包', value: `${pendingCount} 份`, highlight: pendingCount > 0 },
-        { label: '定制简历', value: '4 套模板' },
+        { label: '定制简历', value: '5 套模板' },
         { label: '事实核验', value: '实时开启' },
       ],
       actionHint: '进入灯箱审阅与一键切换简历模板',
@@ -338,7 +339,7 @@ export function SpatialHubView({
               <RibbonLogo size={62} floating />
             </div>
             <h1 className="mt-3 text-[19px] font-extrabold tracking-[0.06em] text-[var(--text-primary)]">
-              下一站 · Nexstep
+              {BRAND_FULL_NAME}
             </h1>
             <p className="mt-0.5 text-[10.5px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
               Spatial Career Orbit

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from ..brand import APP_NAME
 from ..config import UserConfig, get_project_root
 from ..db import Database
 from ..master import MasterProfile, QABank, load_master_and_qa
@@ -462,8 +464,29 @@ def _safe_company_pdf_stem(company: str, *, fallback: str = "resume") -> str:
     return clean or fallback
 
 
+NCSS_OFFLINE_BADGE_TEXT = "职位已下线"
+
+_NCSS_FR_BADGE_RE = re.compile(
+    r"<div\b(?=[^>]*\bclass\s*=\s*(?:\"[^\"]*\bfr\b[^\"]*\"|'[^']*\bfr\b[^']*'|fr(?=[\s>/])))[^>]*>(.*?)</div\s*>",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+
+
+def has_ncss_offline_badge(html_text: str) -> bool:
+    """Conservatively detect NCSS's exact offline badge (<div class=fr>职位已下线</div>)."""
+    if not html_text:
+        return False
+    for match in _NCSS_FR_BADGE_RE.finditer(html_text):
+        inner = re.sub(r"<[^>]+>", "", match.group(1))
+        normalized = " ".join(html.unescape(inner).split())
+        if normalized == NCSS_OFFLINE_BADGE_TEXT:
+            return True
+    return False
+
+
 def parse_ncss_detail_html(html_text: str) -> dict[str, Any]:
     """Extract full 职位详情 text, emails, and external URLs from NCSS detail HTML."""
+    offline = has_ncss_offline_badge(html_text)
     detail_text = ""
     m = re.search(
         r'<div[^>]*class="[^"]*mainContent[^"]*"[^>]*>(.*?)</div>',
@@ -506,6 +529,10 @@ def parse_ncss_detail_html(html_text: str) -> dict[str, Any]:
         "company_site": company_site,
         "emails": emails,
         "external_urls": external_urls,
+        "offline": offline,
+        "is_offline": offline,
+        "status": "expired" if offline else "unknown",
+        "status_reason": NCSS_OFFLINE_BADGE_TEXT if offline else "",
     }
 
 
@@ -528,14 +555,243 @@ def fetch_ncss_job_detail(
     try:
         resp = sess.get(clean_url)
         if resp.status_code != 200:
-            return {"ok": False, "error": f"HTTP {resp.status_code}"}
+            return {
+                "ok": False,
+                "offline": False,
+                "status": "unknown",
+                "error": f"HTTP {resp.status_code}",
+            }
         parsed = parse_ncss_detail_html(resp.text)
         return {"ok": True, **parsed}
     except httpx.HTTPError as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "offline": False, "status": "unknown", "error": str(exc)}
     finally:
         if own_client:
             sess.close()
+
+
+def _verify_ncss_job_detail(
+    db: Database,
+    *,
+    job_id: int,
+    url: str,
+    client: httpx.Client | None,
+    checked_at: str,
+) -> dict[str, Any]:
+    detail = fetch_ncss_job_detail(url, client=client)
+    if not detail.get("ok"):
+        return {
+            "job_id": int(job_id),
+            "ok": False,
+            "offline": False,
+            "outcome": "error",
+            "status": None,
+            "changed": False,
+            "error": str(detail.get("error") or "fetch failed"),
+        }
+    if detail.get("offline"):
+        reason = str(detail.get("status_reason") or NCSS_OFFLINE_BADGE_TEXT)
+        res = db.mark_job_expired(
+            int(job_id),
+            reason=reason,
+            source="ncss",
+            checked_at=checked_at,
+        )
+        return {
+            "job_id": int(job_id),
+            "ok": True,
+            "offline": True,
+            "outcome": "expired",
+            "status": "expired",
+            "changed": bool(res.get("changed")),
+            "reason": reason,
+            "checked_at": checked_at,
+        }
+    has_detail_evidence = bool(
+        detail.get("detail_text")
+        or detail.get("company_site")
+        or detail.get("emails")
+        or detail.get("external_urls")
+    )
+    if not has_detail_evidence:
+        return {
+            "job_id": int(job_id),
+            "ok": True,
+            "offline": False,
+            "outcome": "unknown",
+            "status": "active",
+            "changed": False,
+            "reason": "unrecognized_detail_page",
+        }
+    db.mark_job_status_checked(int(job_id), checked_at=checked_at)
+    return {
+        "job_id": int(job_id),
+        "ok": True,
+        "offline": False,
+        "outcome": "active",
+        "status": "active",
+        "changed": False,
+        "checked_at": checked_at,
+    }
+
+
+def recheck_ncss_job(
+    db: Database,
+    job_id: int,
+    *,
+    client: httpx.Client | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Force-check one active NCSS job detail page; unknown/HTTP failures never expire it."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT id, source, status, url FROM jobs WHERE id = ?",
+            (int(job_id),),
+        ).fetchone()
+    if row is None:
+        raise LookupError(f"Job not found: {job_id}")
+    current_status = str(row["status"] or "")
+    if str(row["source"] or "").strip().lower() != "ncss":
+        return {
+            "job_id": int(job_id),
+            "ok": True,
+            "offline": False,
+            "outcome": "skipped",
+            "status": current_status,
+            "changed": False,
+            "reason": "not_ncss",
+        }
+    if current_status != "active":
+        return {
+            "job_id": int(job_id),
+            "ok": True,
+            "offline": False,
+            "outcome": "skipped",
+            "status": current_status,
+            "changed": False,
+            "reason": "not_active",
+        }
+    ref_now = now or datetime.now(tz=UTC)
+    checked_at = ref_now.isoformat(timespec="seconds")
+    own_client = client is None
+    sess = client or httpx.Client(
+        trust_env=False,
+        timeout=8.0,
+        follow_redirects=True,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+    )
+    try:
+        result = _verify_ncss_job_detail(
+            db,
+            job_id=int(job_id),
+            url=str(row["url"] or ""),
+            client=sess,
+            checked_at=checked_at,
+        )
+        if result.get("status") is None:
+            result["status"] = current_status
+        return result
+    finally:
+        if own_client:
+            sess.close()
+
+
+def recheck_ncss_job_before_package(
+    db: Database,
+    job_id: int,
+    *,
+    client: httpx.Client | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Single-job pre-package recheck alias for NCSS detail verification."""
+    return recheck_ncss_job(db, job_id, client=client, now=now)
+
+
+def recheck_ncss_active_jobs(
+    db: Database,
+    *,
+    limit: int = 5,
+    min_interval_hours: float = 24.0,
+    client: httpx.Client | None = None,
+    request_interval: float = 0.2,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Low-frequency batch recheck of oldest active NCSS jobs; only an exact offline badge expires."""
+    ref_now = now or datetime.now(tz=UTC)
+    checked_at = ref_now.isoformat(timespec="seconds")
+    bounded_limit = max(1, int(limit))
+    with db.connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, url, status_checked_at
+            FROM jobs
+            WHERE source = 'ncss' AND status = 'active' AND url != ''
+            ORDER BY CASE WHEN COALESCE(status_checked_at, '') = '' THEN 0 ELSE 1 END,
+                     status_checked_at ASC, id ASC
+            """
+        ).fetchall()
+
+    candidates: list[dict[str, Any]] = []
+    skipped_recent = 0
+    for row in rows:
+        last_checked = _parse_iso_dt(str(row["status_checked_at"] or ""))
+        if (
+            min_interval_hours > 0
+            and last_checked is not None
+            and (ref_now - last_checked).total_seconds() < float(min_interval_hours) * 3600
+        ):
+            skipped_recent += 1
+            continue
+        candidates.append(dict(row))
+        if len(candidates) >= bounded_limit:
+            break
+
+    expired_ids: list[int] = []
+    errors: list[str] = []
+    verified_active = 0
+    unknown = 0
+    checked = 0
+    own_client = client is None
+    sess = client or httpx.Client(
+        trust_env=False,
+        timeout=8.0,
+        follow_redirects=True,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+    )
+    try:
+        for idx, job in enumerate(candidates):
+            if idx > 0 and request_interval > 0:
+                time.sleep(request_interval)
+            checked += 1
+            res = _verify_ncss_job_detail(
+                db,
+                job_id=int(job["id"]),
+                url=str(job["url"] or ""),
+                client=sess,
+                checked_at=checked_at,
+            )
+            if res["outcome"] == "expired":
+                expired_ids.append(int(job["id"]))
+            elif res["outcome"] == "active":
+                verified_active += 1
+            elif res["outcome"] == "unknown":
+                unknown += 1
+            else:
+                errors.append(f"job {job['id']}: {res.get('error') or 'fetch failed'}")
+    finally:
+        if own_client:
+            sess.close()
+
+    return {
+        "checked": checked,
+        "marked_expired": len(expired_ids),
+        "expired_job_ids": expired_ids,
+        "verified_active": verified_active,
+        "unknown": unknown,
+        "errors": errors,
+        "skipped_recent": skipped_recent,
+        "limit": bounded_limit,
+    }
 
 
 def summarize_delivery_tracker(
@@ -543,10 +799,11 @@ def summarize_delivery_tracker(
     *,
     stale_days: int = 7,
     now: datetime | None = None,
+    include_inactive: bool = False,
 ) -> dict[str, Any]:
     """Summarize approved applications split by track, delivery workflow, and stale reminders."""
     ref_now = now or datetime.now(tz=UTC)
-    rows = db.list_applications(limit=500)
+    rows = db.list_applications(limit=500, include_inactive=include_inactive)
 
     enriched: list[dict[str, Any]] = []
     by_workflow = {
@@ -630,12 +887,21 @@ def prepare_delivery_bundles(
     for row in rows:
         if row.get("status") == "已归档":
             continue
+        if str(row.get("job_status") or "active") != "active":
+            continue
         if (
             enrich_ncss
             and str(row.get("source") or "").lower() == "ncss"
             and "【详情页补充】" not in str(row.get("jd_text") or "")
         ):
             detail = fetch_ncss_job_detail(str(row.get("url") or ""), client=client)
+            if detail.get("ok") and detail.get("offline"):
+                db.mark_job_expired(
+                    int(row["job_id"]),
+                    reason=str(detail.get("status_reason") or NCSS_OFFLINE_BADGE_TEXT),
+                    source="ncss",
+                )
+                continue
             if detail.get("ok"):
                 extra_lines: list[str] = []
                 if detail.get("detail_text"):
@@ -675,6 +941,8 @@ def prepare_delivery_bundles(
     prepared_items: list[dict[str, Any]] = []
 
     for app in active_apps:
+        if str(app.get("job_status") or "active") != "active":
+            continue
         target_dir = intern_dir if app.get("job_type") == "实习" else campus_dir
         stem = _safe_company_pdf_stem(
             str(app.get("company") or ""), fallback=f"job_{app.get('job_id')}"
@@ -782,7 +1050,7 @@ def open_application_in_edge(
     except (PlaywrightError, OSError) as exc:
         return {
             "ok": False,
-            "error": f"未检测到 9222 调试端口的 Edge/Chrome（可在工作台点击「启动带插件浏览器」或启动 Job-auto 桌面端 / 运行 job-agent up）：{exc}",
+            "error": f"未检测到 9222 调试端口的 Edge/Chrome（可在工作台点击「启动带插件浏览器」或启动 {APP_NAME} 桌面端 / 运行 job-agent up）：{exc}",
         }
 
 

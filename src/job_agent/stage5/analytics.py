@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..brand import APP_NAME
 from ..db import Database, normalize_job_type_filter
 from ..sources.base import is_restricted_university_portal
 
@@ -435,7 +436,7 @@ def build_weekly_report(
     )
 
     lines = [
-        f"# Job-auto 每周求职复盘与调参报告（{ref_day.isoformat()} · 近 {days} 天）",
+        f"# {APP_NAME} 每周求职复盘与调参报告（{ref_day.isoformat()} · 近 {days} 天）",
         "",
         "## 一、全链路转化漏斗",
         f"- 在库活跃岗位：**{status_counts['active']}** 条（近 {days} 天新增 {window_jobs} 条；已隔离外校认证受限 {status_counts['restricted_campus']} 条）",

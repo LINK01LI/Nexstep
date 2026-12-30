@@ -30,6 +30,7 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
         city: str = "",
         q: str = "",
         ignore_global_filter: bool = False,
+        include_inactive: bool = False,
     ) -> dict[str, Any]:
         from ...filters import compile_custom_filter, describe_custom_filter
 
@@ -73,6 +74,7 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
                 job_type_filter="all",
                 min_score=min_score,
                 limit=500,
+                include_inactive=include_inactive,
             )
         )
         campus_count = sum(1 for p in all_for_decision if p.get("job_type") != "实习")
@@ -283,6 +285,8 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
             res = db.trash_package(package_id)
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"status": "ok", **res}
 
     @router.get("/api/trash/packages")
@@ -391,12 +395,18 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
     def api_list_applications(
         status: str | None = None,
         job_type: str | None = None,
+        include_inactive: bool = False,
     ) -> dict[str, Any]:
         from ...company_check import normalize_company_key
         from ...company_logo import list_cached_logo_stems
         from ...filters import compile_custom_filter
 
-        apps = db.list_applications(status=status, job_type=job_type, limit=200)
+        apps = db.list_applications(
+            status=status,
+            job_type=job_type,
+            limit=200,
+            include_inactive=include_inactive,
+        )
         cur_cfg = load_user_config()
         cf_compiled = (
             compile_custom_filter(cur_cfg)
@@ -422,10 +432,15 @@ def build_packages_queue_router(ctx: WorkbenchContext) -> APIRouter:
         return {"applications": apps}
 
     @router.get("/api/applications/summary")
-    def api_applications_summary(stale_days: int = 7) -> dict[str, Any]:
+    def api_applications_summary(
+        stale_days: int = 7,
+        include_inactive: bool = False,
+    ) -> dict[str, Any]:
         from ...stage4 import summarize_delivery_tracker
 
-        return summarize_delivery_tracker(db, stale_days=stale_days)
+        return summarize_delivery_tracker(
+            db, stale_days=stale_days, include_inactive=include_inactive
+        )
 
     @router.post("/api/export-autofill")
     def api_export_autofill() -> dict[str, Any]:

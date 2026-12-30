@@ -10,6 +10,7 @@ from urllib.parse import quote
 import httpx
 from dotenv import load_dotenv
 
+from .brand import APP_NAME, EMAIL_SUBJECT_PREFIX
 from .config import UserConfig, get_project_root
 from .db import Database
 from .stage3.digest import send_email_digest
@@ -41,13 +42,13 @@ def send_mobile_push(
                 base = target_url.rstrip("/")
                 resp = client.post(
                     f"{base}/{quote(title[:80])}/{quote(body[:500])}",
-                    json={"title": title, "body": body, "group": "Job-auto"},
+                    json={"title": title, "body": body, "group": APP_NAME},
                 )
             elif preset == "ntfy":
                 resp = client.post(
                     target_url,
                     content=body.encode("utf-8"),
-                    headers={"Title": title.encode("ascii", "ignore").decode("ascii") or "Job-auto"},
+                    headers={"Title": title.encode("ascii", "ignore").decode("ascii") or APP_NAME},
                 )
             elif preset == "serverchan":
                 resp = client.post(target_url, data={"title": title, "desp": body})
@@ -129,7 +130,7 @@ def dispatch_notification(
         sender = email_sender or send_email_digest
         email_res = sender(
             cfg,
-            subject=email_subject or f"[Job-auto] {title}",
+            subject=email_subject or f"{EMAIL_SUBJECT_PREFIX} {title}",
             body_text=body_text or body,
             html_body=html_body,
         )

@@ -42,6 +42,7 @@ function resolveStageIndex(status: string): number {
 export function QueueView({ onToast }: QueueViewProps) {
   const [apps, setApps] = useState<ApplicationItem[]>([])
   const [jobType, setJobType] = useState<'all' | '校招' | '实习'>('all')
+  const [historyScope, setHistoryScope] = useState<'active' | 'history'>('active')
   const [viewMode, setViewMode] = useState<'tracks' | 'calendar'>('tracks')
   const [loading, setLoading] = useState(true)
   const [emailPkgId, setEmailPkgId] = useState<number | null>(null)
@@ -93,14 +94,14 @@ export function QueueView({ onToast }: QueueViewProps) {
   const loadApps = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await api.fetchApplications({ job_type: jobType === 'all' ? undefined : jobType })
+      const res = await api.fetchApplications({ job_type: jobType === 'all' ? undefined : jobType, include_inactive: historyScope === 'history' })
       setApps(res.applications)
     } catch (err) {
       onToast(err instanceof Error ? err.message : '加载投递管线失败', 'error')
     } finally {
       setLoading(false)
     }
-  }, [jobType, onToast])
+  }, [jobType, historyScope, onToast])
 
   useEffect(() => {
     void loadApps()
@@ -181,6 +182,15 @@ export function QueueView({ onToast }: QueueViewProps) {
                 { value: 'all', label: '全部' },
                 { value: '校招', label: '校招' },
                 { value: '实习', label: '实习' },
+              ]}
+            />
+            <SegmentedControl
+              size="xs"
+              value={historyScope}
+              onChange={setHistoryScope}
+              options={[
+                { value: 'active', label: '当前可投' },
+                { value: 'history', label: '含已失效历史' },
               ]}
             />
             <div className="relative">
@@ -466,6 +476,7 @@ export function QueueView({ onToast }: QueueViewProps) {
           ) : (
             apps.map((app) => {
               const curStage = resolveStageIndex(app.status)
+              const inactive = app.job_status != null && app.job_status !== 'active'
               return (
                 <div
                   key={app.id}
@@ -478,6 +489,7 @@ export function QueueView({ onToast }: QueueViewProps) {
                       <div className="truncate text-[12px] text-[var(--text-secondary)]">{app.title}</div>
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
                         <Badge tone="neutral">{formatChannelLabel(app.channel)}</Badge>
+                        {inactive && <Badge tone="warn">已失效 · 历史记录</Badge>}
                         {app.cities?.[0] && <span>{app.cities[0]}</span>}
                         {app.score !== null && <ScoreRing score={app.score} size={22} strokeWidth={2.2} />}
                       </div>
@@ -493,9 +505,11 @@ export function QueueView({ onToast }: QueueViewProps) {
                         <button
                           key={st.label}
                           type="button"
+                          disabled={inactive}
+                          title={inactive ? `岗位已失效（${app.status_reason || '来源已下线'}），仅保留历史记录` : st.label}
                           onClick={() => void advanceStatus(app, st.targetStatus)}
                           className={cn(
-                            'flex items-center justify-center rounded-xl border px-2.5 py-2 text-[12px] cursor-pointer',
+                            'flex items-center justify-center rounded-xl border px-2.5 py-2 text-[12px] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40',
                             isCurrent
                               ? 'border-[var(--accent-border)] bg-[var(--accent)] font-semibold text-white'
                               : isDone
@@ -510,7 +524,7 @@ export function QueueView({ onToast }: QueueViewProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    {app.package_id != null && (
+                    {app.package_id != null && !inactive && (
                       <Button
                         variant={app.channel === 'email' ? 'signal' : 'secondary'}
                         size="xs"
@@ -523,6 +537,8 @@ export function QueueView({ onToast }: QueueViewProps) {
                     <Button
                       variant="outline"
                       size="xs"
+                      disabled={inactive}
+                      title={inactive ? '岗位已失效，不能进入投递；原记录保留用于核查' : '打开原岗位页面'}
                       onClick={async () => {
                         try {
                           await api.openApplicationInEdge(app.id)

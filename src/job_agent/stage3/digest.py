@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from ..brand import APP_NAME
 from ..config import UserConfig
 from ..db import Database
 
@@ -167,6 +168,7 @@ def build_daily_digest(
     min_score: int = 80,
     top_n: int = 30,
     cfg: UserConfig | None = None,
+    include_inactive: bool = False,
 ) -> dict[str, Any]:
     """Build daily Stage 2/3 summary Markdown digest split by 秋招/校招 and 实习."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -176,6 +178,7 @@ def build_daily_digest(
         decision_filter="all",
         min_score=0 if cf_enabled else min_score,
         limit=max(top_n, 200) if cf_enabled else top_n,
+        include_inactive=include_inactive,
     )
     if cf_enabled and cfg is not None:
         from ..filters import evaluate_custom_rules
@@ -190,7 +193,7 @@ def build_daily_digest(
             filtered_pkgs.append(item)
         filtered_pkgs.sort(key=lambda x: (-int(x.get("score") or 0), -int(x.get("package_id") or 0)))
         packages = filtered_pkgs[:top_n]
-    apps = db.list_applications(limit=200)
+    apps = db.list_applications(limit=200, include_inactive=include_inactive)
     recent_active_jobs, new_24h_count = _query_recent_active_jobs(db, limit=10)
 
     with db.connect() as conn:
@@ -207,7 +210,7 @@ def build_daily_digest(
     intern_pkgs = [p for p in packages if p.get("job_type") == "实习"]
 
     lines = [
-        f"# Job-auto 每日求职推荐与审核简报（{today}）",
+        f"# {APP_NAME} 每日求职推荐与审核简报（{today}）",
         "",
         "## 一、全局漏斗概览",
         f"- 岗位总库：**{total_jobs}** 条（在库活跃：**{active_jobs}** 条 · 近 24 小时新入库：**{new_24h_count}** 条）",
@@ -512,7 +515,7 @@ def render_daily_email_html(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Job-auto 每日求职简报 ({_esc(today)})</title>
+  <title>{APP_NAME} 每日求职简报 ({_esc(today)})</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;padding:24px 12px;">
@@ -525,7 +528,7 @@ def render_daily_email_html(
             <td bgcolor="#0f172a" style="background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#1d4ed8 100%);padding:26px 28px;color:#ffffff;">
               <div style="margin-bottom:10px;">
                 <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.16);color:#e0f2fe;font-size:11px;font-weight:700;letter-spacing:0.6px;">
-                  JOB-AUTO &middot; 每日求职助手
+                  NEXSTEP &middot; 每日求职助手
                 </span>
                 <span style="display:inline-block;margin-left:8px;font-size:12px;color:#bfdbfe;">
                   {_esc(today)} &middot; 东八区 16:00 推送
@@ -642,7 +645,7 @@ def render_daily_email_html(
                 打开本地审核与投递追踪台
               </a>
               <div style="margin-top:10px;font-size:11px;color:#64748b;line-height:1.5;">
-                本地服务地址：<code>{_esc(workbench_url)}</code> &middot; 由 Job-auto 自动生成与推送
+                本地服务地址：<code>{_esc(workbench_url)}</code> &middot; 由 {APP_NAME} 自动生成与推送
               </div>
             </td>
           </tr>

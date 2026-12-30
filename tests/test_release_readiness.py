@@ -36,20 +36,99 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     py_ver = pyproject["project"]["version"]
     desktop_pkg = json.loads((root / "desktop" / "package.json").read_text(encoding="utf-8"))
+    frontend_pkg = json.loads((root / "frontend" / "package.json").read_text(encoding="utf-8"))
     ext_manifest = json.loads(
         (root / "extensions" / "job_auto_collector" / "manifest.json").read_text(encoding="utf-8")
     )
 
-    assert pkg_version == "1.4.2"
-    assert py_ver == "1.4.2"
-    assert desktop_pkg["version"] == "1.4.2"
-    assert ext_manifest["version"] == "1.4.2"
+    assert pkg_version == "1.5.0"
+    assert py_ver == "1.5.0"
+    assert desktop_pkg["version"] == "1.5.0"
+    assert frontend_pkg["version"] == "1.5.0"
+    assert ext_manifest["version"] == "1.5.0"
 
     workflow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "pytest -v" in workflow
     assert "ruff check" in workflow
-    assert "electron-builder --win portable nsis" in workflow
+    assert "npm --prefix desktop test" in workflow
+    assert "electron-builder --win nsis --publish never" in workflow
+    assert "portable" not in workflow.lower()
+    assert "*.exe" not in workflow
+    assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe" in workflow
+    assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe.blockmap" in workflow
+    assert "latest.yml" in workflow
+    assert "Nexstep-Edge-Extension.zip" in workflow
     assert "SHA256SUMS.txt" in workflow
+    assert "Assert exactly one canonical Windows installer before upload" in workflow
+    assert "scripts/prune_github_releases.py" in workflow
+    assert "concurrency:" in workflow
+    assert "cancel-in-progress: false" in workflow
+    assert workflow.index("softprops/action-gh-release@v2") < workflow.index(
+        "Prune obsolete release installer assets"
+    )
+    prune_step = workflow[workflow.index("Prune obsolete release installer assets") :]
+    assert "scripts/prune_github_releases.py" in prune_step
+    assert "--current-tag" not in prune_step
+    assert "--keep 3" in prune_step
+
+    # workflow_dispatch must check out the requested tag, and every job that builds
+    # or publishes must check out the validated tag rather than the default branch.
+    assert (
+        "ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}"
+        in workflow
+    )
+    assert workflow.count("ref: ${{ needs.prepare.outputs.tag }}") >= 3
+    assert "required: true" in workflow
+    for version_file in (
+        "pyproject.toml",
+        "desktop/package.json",
+        "frontend/package.json",
+        "extensions/job_auto_collector/manifest.json",
+    ):
+        assert version_file in workflow
+    assert "re.fullmatch(r\"v(\\d+)\\.(\\d+)\\.(\\d+)\", tag)" in workflow
+    assert "Stable release tag must match" in workflow
+    assert "mismatches" in workflow
+    assert workflow.index("Upload GitHub Release assets") < workflow.index(
+        "Prune obsolete release installer assets"
+    )
+
+
+def test_ci_and_readme_install_update_contracts() -> None:
+    root = _repo_root()
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "npm --prefix desktop test" in ci
+    assert "pytest -v" in ci
+    assert "ruff check" in ci
+
+    zh = (root / "README.md").read_text(encoding="utf-8")
+    en = (root / "README.en.md").read_text(encoding="utf-8")
+    for readme in (zh, en):
+        assert "Nexstep-Setup-x.y.z.exe" in readme
+        assert "Nexstep-Edge-Extension.zip" in readme
+        assert "latest.yml" in readme
+        assert ".blockmap" in readme
+        assert "SHA256SUMS.txt" in readme
+        assert "portable" not in readme.lower()
+        assert "Nexstep Setup *" not in readme
+        assert "Job-auto Setup" not in readme
+        assert "npx electron-builder --win nsis --publish never" in readme
+        assert "%APPDATA%" in readme
+        assert "Job-auto-Data" in readme and "Nexstep-Data" in readme
+        assert "data-root.txt" in readme
+        assert "real-machine installation" in readme or "实机安装验证" in readme
+
+    assert "经典安装向导" in zh
+    assert "可选安装目录" in zh
+    assert "不扫描磁盘" in zh
+    assert "双击即用" not in zh
+    assert "稳定版通道" in zh
+    assert "不是应用安装包" in zh
+    assert "classic installation wizard" in en
+    assert "optionally choose a different installation directory" in en
+    assert "never scans disks" in en
+    assert "stable channel" in en
+    assert "not an application installer" in en
 
 
 def test_python_and_real_worker_js_webcrypto_interop(tmp_path: Path) -> None:

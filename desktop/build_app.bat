@@ -44,7 +44,7 @@ if exist "..\.venv\Scripts\python.exe" (
     )
 )
 
-echo [Nexstep Desktop] Step 3/3: Packaging Windows NSIS installer and Portable EXE in desktop\dist...
+echo [Nexstep Desktop] Step 3/3: Packaging Windows NSIS installer Nexstep-Setup-<version>.exe in desktop\dist...
 call npm run build
 set "EXIT_CODE=%errorlevel%"
 popd

@@ -468,33 +468,33 @@ export function SettingsView({
                   新手 30 秒指南：没用过 API Key 也没关系
                 </div>
                 <span className="text-[11px] text-[var(--text-secondary)]">
-                  采岗 / 本地初筛 / 4 套单页简历编辑导出均<strong>无需 API Key</strong>
+                  采岗 / 本地初筛 / 5 套单页简历编辑导出均<strong>无需 API Key</strong>
                 </span>
               </div>
               <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                仅「AI 定制改写简历」与「智能拆分汇总推文」需要 API Key。推荐国内手机号即可免费注册的平台，点击下方一键自动填入地址与免费模型，只需粘贴复制来的 Key 即可：
+                仅「AI 定制改写简历」与「智能拆分汇总推文」需要 API Key。可选择阶跃星辰新用户体验额度（具体额度与有效期以官方控制台当前活动为准），或复制提示词去豆包/Kimi 网页版：
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <Button
                   variant="secondary"
                   size="xs"
                   onClick={() => {
-                    setPrimaryProvider('zhipu')
-                    setBaseUrl('https://open.bigmodel.cn/api/paas/v4')
-                    setDefaultModel('glm-4-flash')
+                    setPrimaryProvider('stepfun')
+                    setBaseUrl('https://api.stepfun.com/v1')
+                    setDefaultModel('step-3.5-flash')
                     setDirty(true)
-                    onToast('已自动填入智谱免费模型 glm-4-flash，粘贴你的 API Key 后点击保存即可', 'ok')
+                    onToast('已填入阶跃星辰接口与 step-3.5-flash；实名认证后粘贴 sk- 开头的 API Key，保存即可', 'ok')
                   }}
                 >
-                  ① 一键选用智谱免费模型（glm-4-flash）
+                  ① 一键选用阶跃星辰（step-3.5-flash）
                 </Button>
                 <a
-                  href="https://open.bigmodel.cn/usercenter/apikeys"
+                  href="https://platform.stepfun.com/interface-key"
                   target="_blank"
                   rel="noreferrer"
                   className="text-[11px] font-medium text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
                 >
-                  去智谱领免费 Key ↗
+                  去阶跃星辰创建 Key / 查看赠送额度 ↗
                 </a>
                 <span className="text-[var(--border-strong)]">|</span>
                 <Button
@@ -596,7 +596,7 @@ export function SettingsView({
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => { setApiKeyInput(e.target.value); setDirty(true) }}
-                  placeholder={selectedKeySet ? '已配置，留空保持现有密钥' : 'sk-... 或 AIza...'}
+                  placeholder={selectedKeySet ? '已配置，留空保持现有密钥' : selectedPreset?.key_placeholder || 'sk-... 或 AIza...'}
                   className="mt-1 h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono-num text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:outline-none"
                 />
               </div>

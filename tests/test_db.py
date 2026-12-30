@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 from job_agent.db import Database
@@ -31,6 +32,34 @@ def test_init_schema_creates_all_tables(tmp_path: Path) -> None:
         "runs",
     }.issubset(tables)
     assert str(journal_mode).lower() == "wal"
+
+
+def test_legacy_status_migration_backs_up_database_once(tmp_path: Path) -> None:
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("""CREATE TABLE jobs (
+            id INTEGER PRIMARY KEY, source TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+            job_type TEXT NOT NULL DEFAULT '未知',
+            status TEXT NOT NULL DEFAULT 'active', url TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT ''
+        )""")
+        conn.execute("INSERT INTO jobs(company) VALUES ('脱敏示例公司')")
+        conn.commit()
+    db = Database(path)
+    db.init_schema()
+    backups = list((tmp_path / "backups").glob("job_agent.before-status-v1.*.db"))
+    assert len(backups) == 1
+    with sqlite3.connect(backups[0]) as backup:
+        assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert backup.execute("SELECT company FROM jobs").fetchone()[0] == "脱敏示例公司"
+        assert "status_reason" not in {row[1] for row in backup.execute("PRAGMA table_info(jobs)")}
+    with db.connect() as conn:
+        assert {"status_reason", "status_checked_at", "status_changed_at"}.issubset(
+            {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+        )
+    db.init_schema()
+    assert len(list((tmp_path / "backups").glob("job_agent.before-status-v1.*.db"))) == 1
 
 
 def test_upsert_merges_cities_and_prefers_higher_channel(tmp_path: Path) -> None:

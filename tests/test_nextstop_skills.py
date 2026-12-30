@@ -51,10 +51,16 @@ def _sample_profile() -> MasterProfile:
     )
 
 
-def test_all_four_resume_templates_have_guidance_and_render_distinct_css() -> None:
+def test_all_resume_templates_have_guidance_and_render_distinct_css() -> None:
     templates = get_resume_templates()
     ids = [t["id"] for t in templates]
-    assert ids == ["obsidian_column", "executive_classic", "banner_modern", "editorial_academic"]
+    assert ids == [
+        "obsidian_column",
+        "executive_classic",
+        "banner_modern",
+        "editorial_academic",
+        "ats_plain_single",
+    ]
     for t in templates:
         assert t["name"]
         assert t["best_for"]
@@ -68,7 +74,8 @@ def test_all_four_resume_templates_have_guidance_and_render_distinct_css() -> No
     assert "/* Template: obsidian_column" in htmls["obsidian_column"]
     assert "/* Template: banner_modern" in htmls["banner_modern"]
     assert "/* Template: editorial_academic" in htmls["editorial_academic"]
-    assert len(set(htmls.values())) == 4
+    assert "/* Template: ats_plain_single" in htmls["ats_plain_single"]
+    assert len(set(htmls.values())) == 5
 
 
 def test_hr_outreach_platform_detection_dedup_and_risk_circuit_breaker(tmp_path: Path) -> None:
@@ -195,4 +202,3 @@ def test_resume_enhancement_skill_engine_provider_agnostic_and_csv_adapter(tmp_p
     assert len(rows) == 1
     assert rows[0]["company"] == "山东健诚会计师事务所"
     assert rows[0]["job_type"] == "校招"
-
