@@ -39,6 +39,7 @@ BLOCKMAP_RE = re.compile(r"\.blockmap$", re.IGNORECASE)
 
 DEFAULT_REPO = "LINK01LI/Nexstep"
 DEFAULT_API_URL = "https://api.github.com"
+DEFAULT_UPLOAD_API_URL = "https://uploads.github.com"
 PER_PAGE = 100
 KEEP_STABLE_RELEASES = 3
 
@@ -149,6 +150,13 @@ def plan_release_cleanup(
 
     retained_tags = [str(release["tag_name"]) for release in ranked[:keep]]
     retained_set = set(retained_tags)
+    for release in ranked[:keep]:
+        tag = str(release["tag_name"])
+        names = {str(asset.get("name") or "") for asset in release.get("assets") or []}
+        if canonical_installer_name(tag) not in names and not any(
+            legacy_nsis_name(tag, name) for name in names
+        ):
+            raise RuntimeError(f"{tag} has no recognizable NSIS installer; refusing cleanup")
 
     renames: list[AssetRename] = []
     deletions: list[AssetDeletion] = []
@@ -218,6 +226,12 @@ class GitHubClient:
         self.repo = repo
         self.token = token
         self.api_url = api_url.rstrip("/")
+        parsed_api = parse.urlsplit(self.api_url)
+        self.upload_api_url = (
+            DEFAULT_UPLOAD_API_URL
+            if parsed_api.netloc == "api.github.com"
+            else self.api_url
+        )
         self.timeout = timeout
 
     def _headers(self) -> dict[str, str]:
@@ -322,7 +336,7 @@ class GitHubClient:
             for asset in assets:
                 if asset.get("name") == upload.name:
                     self.delete_asset(int(asset["id"]))
-        url = f"{self.api_url}/repos/{self.repo}/releases/{upload.release_id}/assets?{parse.urlencode({'name': upload.name})}"
+        url = f"{self.upload_api_url}/repos/{self.repo}/releases/{upload.release_id}/assets?{parse.urlencode({'name': upload.name})}"
         headers = {**self._headers(), "Content-Type": "application/octet-stream"}
         req = request.Request(url, data=upload.data, method="POST", headers=headers)
         try:
@@ -346,14 +360,19 @@ def prepare_metadata_uploads(
     extra_deletions: list[AssetDeletion] = []
     for release in releases:
         tag = str(release.get("tag_name") or "")
-        if tag not in retained_tags or tag not in rename_by_tag:
+        if tag not in retained_tags:
             continue
         assets = release.get("assets") or []
         canonical = canonical_installer_name(tag)
         asset = next((item for item in assets if item.get("name") == canonical or (tag in rename_by_tag and int(item["id"]) == rename_by_tag[tag].asset_id)), None)
         if asset is None:
             continue
+        asset_names = {str(item.get("name") or "") for item in assets}
+        if {"latest.yml", f"{canonical}.blockmap"}.issubset(asset_names):
+            continue  # Complete current-format releases need no large installer download.
         url = str(asset.get("browser_download_url") or "")
+        if not url:
+            raise RuntimeError(f"{tag}/{canonical} has no browser_download_url; refusing cleanup")
         installer = download(url)
         version = tag.removeprefix("v")
         digest = base64.b64encode(hashlib.sha512(installer).digest()).decode("ascii")
@@ -366,9 +385,8 @@ def prepare_metadata_uploads(
         uploads.append(AssetUpload(tag, int(release["id"]), "latest.yml", latest))
         checksums = f"{hashlib.sha256(installer).hexdigest()}  {canonical}\n".encode("ascii")
         uploads.append(AssetUpload(tag, int(release["id"]), "SHA256SUMS.txt", checksums))
-        for old in assets:
-            if old.get("name") == "SHA256SUMS.txt":
-                extra_deletions.append(AssetDeletion(tag, int(release["id"]), int(old["id"]), "SHA256SUMS.txt", "stale checksums"))
+        # upload_asset(replace=True) already removes the old checksum by asset id.
+        # Do not enqueue a second delete against the newly uploaded replacement.
     return uploads, extra_deletions
 
 
