@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Download, ShieldCheck, KeyRound, Lock, Chrome, Star, Github, Sparkles } from 'lucide-react';
+import { Download, ShieldCheck, KeyRound, Lock, Star, Github, Sparkles } from 'lucide-react';
 import { ShaderHeroBg } from './components/ShaderHeroBg';
 import { HeroVideoStage } from './components/HeroVideoStage';
 import { TemplateShowcase } from './components/TemplateShowcase';
 import { WorkspaceDock } from './components/WorkspaceDock';
+import { INSTALLER_URL, LATEST_TAG, TECHNICAL_ASSETS_URL } from './downloads';
 
 export function App() {
   const [stars, setStars] = useState<number | null>(null);
-  const latestTag = 'v1.4.2';
+  const latestTag = LATEST_TAG;
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +47,7 @@ export function App() {
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-slate-400 md:flex" aria-label="主导航">
             <a href="#showcase" className="whitespace-nowrap transition hover:text-white">实机视频</a>
-            <a href="#templates" className="whitespace-nowrap transition hover:text-white">4 套简历模板</a>
+            <a href="#templates" className="whitespace-nowrap transition hover:text-white">5 套简历模板</a>
             <a href="#workspaces" className="whitespace-nowrap transition hover:text-white">六大工作区</a>
             <a href="#guarantees" className="whitespace-nowrap transition hover:text-white">隐私与零门槛</a>
             <a href="#download" className="whitespace-nowrap transition hover:text-white">免费下载</a>
@@ -93,12 +94,12 @@ export function App() {
             </h1>
 
             <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              告别按次收费、简历上传云端与 AI 瞎编经历。Nexstep 把多源采岗、本地确定性初筛、4 套单页 A4 所见即所得编辑器、投递日历与零知识加密手机审阅整合进一个开源桌面软件。
+              告别按次收费、简历上传云端与 AI 瞎编经历。Nexstep 把多源采岗、本地确定性初筛、5 套单页 A4 所见即所得编辑器、投递日历与零知识加密手机审阅整合进一个开源桌面软件。
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
               <a
-                href="https://github.com/LINK01LI/Nexstep/releases/latest"
+                href={INSTALLER_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-blue-600/30 transition hover:-translate-y-0.5 hover:bg-blue-500"
@@ -118,7 +119,7 @@ export function App() {
             </div>
 
             <p className="mt-4 text-xs text-slate-500">
-              无需 API Key 即可使用采岗、初筛、4 套简历排版与投递日历 · 配套独立 Edge / Chrome 伴侣扩展
+              无需 API Key 即可使用采岗、初筛、5 套简历排版与投递日历 · 配套独立 Edge / Chrome 伴侣扩展
             </p>
           </div>
 
@@ -182,7 +183,7 @@ export function App() {
           </div>
         </section>
 
-        {/* Interactive 4-Template Resume Studio Showcase */}
+        {/* Interactive 5-Template Resume Studio Showcase */}
         <TemplateShowcase />
 
         {/* Interactive 6-Workspace Switcher */}
@@ -198,9 +199,9 @@ export function App() {
               </p>
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">93+ 自动化测试与 CI 发布</h3>
+              <h3 className="text-base font-bold text-white">130+ 自动化测试与 CI 发布</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                每次发布由 GitHub Actions 自动跑通 WebCrypto 互通测试、Ruff 静态检查与客户端打包，并随 Release 公开 SHA-256 校验码。
+                每次发布由 GitHub Actions 自动跑通 WebCrypto 互通测试、Ruff 静态检查与客户端打包，正式版只展示一个安装包，技术校验文件独立归档。
               </p>
             </div>
             <div>
@@ -211,83 +212,37 @@ export function App() {
             </div>
           </div>
         </section>
-
-        {/* 3-Channel Download Section */}
+        {/* Single installer download: technical files stay off the primary path. */}
         <section id="download" className="mx-auto max-w-6xl px-6 py-16 pb-24">
-          <div className="rounded-3xl border border-slate-800 bg-gradient-to-b from-[#0E1628] to-[#080C16] p-8 sm:p-10">
-            <div className="max-w-2xl">
-              <h2 className="text-3xl font-extrabold tracking-tight text-white">
-                免费下载，双击即刻使用
-              </h2>
-              <p className="mt-3 text-sm text-slate-400">
-                Windows 用户无需配置任何 Python 或 Node.js 运行环境。下载后如遇 Edge 插件需求，安装向导可一步指引自动部署。
-              </p>
-            </div>
-
-            <div className="mt-8 grid gap-5 md:grid-cols-3">
-              <div className="flex flex-col justify-between rounded-2xl border border-blue-500/45 bg-[#05080F]/85 p-6 shadow-xl shadow-blue-950/30">
-                <div>
-                  <span className="inline-block rounded-full bg-blue-500/20 px-3 py-1 text-xs font-bold text-blue-300">
-                    推荐安装版
-                  </span>
-                  <h3 className="mt-4 text-lg font-bold text-white">Windows 安装向导 (.exe)</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                    内置全套桌面端与本地后端引擎，安装完成时可选一键释放并引导开启 Nexstep Edge 伴侣插件。
-                  </p>
-                </div>
-                <a
-                  href="https://github.com/LINK01LI/Nexstep/releases/latest"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-500"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>前往 Releases 下载</span>
-                </a>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-[#05080F]/85 p-6">
-                <div>
-                  <span className="inline-block rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-300">
-                    免安装绿色版
-                  </span>
-                  <h3 className="mt-4 text-lg font-bold text-white">Windows 便携版 (.exe)</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                    双击直接启动，所有求职记录与简历保存在同目录 <code className="text-slate-200">Nexstep-Data</code> 文件夹中，支持随身 U 盘携带。
-                  </p>
-                </div>
-                <a
-                  href="https://github.com/LINK01LI/Nexstep/releases/latest"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-slate-500"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>下载便携单文件版</span>
-                </a>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-[#05080F]/85 p-6">
-                <div>
-                  <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
-                    独立附属插件
-                  </span>
-                  <h3 className="mt-4 text-lg font-bold text-white">Edge / Chrome 扩展 (.zip)</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                    无需重装客户端即可单独下载更新。支持招聘页实时采岗，以及北森 / Moka 网申系统的一键字段回填。
-                  </p>
-                </div>
-                <a
-                  href="https://github.com/LINK01LI/Nexstep/releases/latest"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-slate-500"
-                >
-                  <Chrome className="h-4 w-4" />
-                  <span>单独下载扩展包</span>
-                </a>
-              </div>
-            </div>
+          <div className="rounded-3xl border border-blue-500/35 bg-gradient-to-b from-[#0E1628] to-[#080C16] p-8 text-center shadow-xl shadow-blue-950/20 sm:p-12">
+            <span className="inline-block rounded-full bg-blue-500/20 px-3 py-1 text-xs font-bold text-blue-300">
+              {latestTag} · Windows 安装版
+            </span>
+            <h2 className="mt-5 text-3xl font-extrabold tracking-tight text-white">
+              只需下载一个安装包
+            </h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-400">
+              无需 Python 或 Node.js。点击下面按钮下载，双击后按安装向导操作即可；可选 Edge 扩展也能在安装时一并配置。
+            </p>
+            <a
+              href={INSTALLER_URL}
+              className="mx-auto mt-7 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-500"
+            >
+              <Download className="h-4 w-4" />
+              <span>下载 Nexstep {latestTag}（.exe）</span>
+            </a>
+            <p className="mt-4 text-xs text-slate-500">
+              唯一的 Windows 应用安装包 · 无需另下 yml、txt 或 blockmap 文件
+            </p>
+            <a
+              href={TECHNICAL_ASSETS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-5 inline-flex items-center gap-1.5 text-xs text-slate-500 transition hover:text-slate-300"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span>开发者：校验文件与可选扩展技术资源</span>
+            </a>
           </div>
         </section>
       </main>
