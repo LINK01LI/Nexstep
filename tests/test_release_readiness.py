@@ -122,6 +122,9 @@ def test_official_website_has_one_direct_installer_download() -> None:
     assert "latest.yml" not in app + video
     assert "SHA256SUMS.txt" not in app + video
     assert "5 套简历模板" in app
+    index = (root / "website" / "index.html").read_text(encoding="utf-8")
+    assert "5 套单页 A4" in index
+    assert "4 套单页 A4" not in index
 
 
 def test_ci_and_readme_install_update_contracts() -> None:
