@@ -46,6 +46,10 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
     assert desktop_pkg["version"] == "1.5.1"
     assert frontend_pkg["version"] == "1.5.1"
     assert ext_manifest["version"] == "1.5.1"
+    frontend_lock = json.loads((root / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
+    lz_string = frontend_lock["packages"]["node_modules/lz-string"]
+    assert lz_string["version"] == "1.5.0"
+    assert lz_string["resolved"].endswith("/lz-string-1.5.0.tgz")
 
     workflow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "pytest -v" in workflow
