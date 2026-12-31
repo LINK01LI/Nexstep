@@ -1,13 +1,17 @@
 {
   "name": "job-auto-desktop",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "license": "SEE LICENSE IN ../LICENSE",
   "description": "下一站 · Nexstep Out-of-the-Box Desktop App (Spatial Workbench UI + Local FastAPI Engine + Collector Extension)",
+  "homepage": "https://github.com/LINK01LI/Nexstep",
+  "author": { "name": "LINK01LI", "email": "noreply@users.noreply.github.com" },
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "pack": "electron-builder --dir",
     "build": "electron-builder --win nsis",
+    "build:win": "electron-builder --win nsis",
+    "build:linux": "electron-builder --linux AppImage deb --x64",
     "test": "node --test"
   },
   "devDependencies": {
@@ -96,6 +100,39 @@
       "perMachine": false,
       "uninstallDisplayName": "Nexstep",
       "include": "installer.nsh"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Utility;Office;",
+      "artifactName": "Nexstep-${version}-${arch}.${ext}",
+      "executableName": "nexstep",
+      "maintainer": "LINK01LI <noreply@users.noreply.github.com>",
+      "synopsis": "Local-first job application workbench",
+      "description": "Nexstep local-first job application workbench with a private FastAPI sidecar.",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "appImage": {
+      "license": "../LICENSE"
+    },
+    "deb": {
+      "artifactName": "Nexstep_${version}_${arch}.${ext}",
+      "priority": "optional",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libgbm1",
+        "libasound2t64"
+      ]
     }
   }
 }

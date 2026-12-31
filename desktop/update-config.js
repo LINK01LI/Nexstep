@@ -4,6 +4,34 @@ const UPDATE_CHANNEL = 'stable';
 const GITHUB_OWNER = 'LINK01LI';
 const GITHUB_REPO = 'Nexstep';
 const INSTALLER_ASSET_PATTERN = /^Nexstep-Setup-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\.exe$/;
+// Electron-builder emits exactly two Linux x64 installer names:
+//   deb:      Nexstep_<version>_amd64.deb
+//   AppImage: Nexstep-<version>-x86_64.AppImage
+// The looser pattern below is only a pre-filter; canonicalLinuxAssetName enforces
+// the exact separator/architecture/extension pairing for each asset kind.
+const LINUX_INSTALLER_ASSET_PATTERN = /^Nexstep[-_](0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)[-_](x86_64|amd64)\.(AppImage|deb)$/;
+const LINUX_ASSET_PRIORITY = Object.freeze(['deb', 'AppImage']);
+
+function canonicalLinuxAssetName(name) {
+  if (typeof name !== 'string') return null;
+  const match = LINUX_INSTALLER_ASSET_PATTERN.exec(name);
+  if (!match) return null;
+  const version = `${Number(match[1])}.${Number(match[2])}.${Number(match[3])}`;
+  const canonical = match[5] === 'AppImage'
+    ? `Nexstep-${version}-x86_64.AppImage`
+    : `Nexstep_${version}_amd64.deb`;
+  return name === canonical ? canonical : null;
+}
+
+function linuxAssetRank(name) {
+  if (canonicalLinuxAssetName(name) === null) return LINUX_ASSET_PRIORITY.length + 1;
+  const index = LINUX_ASSET_PRIORITY.findIndex((extension) => name.endsWith(`.${extension}`));
+  return index === -1 ? LINUX_ASSET_PRIORITY.length : index;
+}
+
+function assetPatternForPlatform(platform = process.platform) {
+  return platform === 'linux' ? LINUX_INSTALLER_ASSET_PATTERN : INSTALLER_ASSET_PATTERN;
+}
 
 const UPDATE_CONFIG = Object.freeze({
   channel: UPDATE_CHANNEL,
@@ -48,19 +76,22 @@ function compareSemver(a, b) {
   return 0;
 }
 
-function isInstallerAssetName(name) {
-  return typeof name === 'string' && INSTALLER_ASSET_PATTERN.test(name);
+function isInstallerAssetName(name, platform = process.platform) {
+  if (typeof name !== 'string') return false;
+  if (platform === 'linux') return canonicalLinuxAssetName(name) !== null;
+  return assetPatternForPlatform(platform).test(name);
 }
 
-function getInstallerAssetVersion(name) {
+function getInstallerAssetVersion(name, platform = process.platform) {
   if (typeof name !== 'string') return null;
-  const match = INSTALLER_ASSET_PATTERN.exec(name);
+  const match = assetPatternForPlatform(platform).exec(name);
+  if (platform === 'linux' && canonicalLinuxAssetName(name) === null) return null;
   return match ? `${Number(match[1])}.${Number(match[2])}.${Number(match[3])}` : null;
 }
 
-function isTrustedInstallerUrl(url, assetName, config = UPDATE_CONFIG) {
+function isTrustedInstallerUrl(url, assetName, config = UPDATE_CONFIG, platform = process.platform) {
   if (!config || typeof url !== 'string' || typeof assetName !== 'string') return false;
-  if (!isInstallerAssetName(assetName)) return false;
+  if (!isInstallerAssetName(assetName, platform)) return false;
   let parsed;
   try {
     parsed = new URL(url);
@@ -82,7 +113,7 @@ function isTrustedInstallerUrl(url, assetName, config = UPDATE_CONFIG) {
   }
   if (decodedName !== assetName) return false;
   const tagVersion = parseSemver(segments[4]);
-  const assetVersion = getInstallerAssetVersion(assetName);
+  const assetVersion = getInstallerAssetVersion(assetName, platform);
   if (tagVersion && assetVersion && tagVersion.normalized !== assetVersion) return false;
   return true;
 }
@@ -116,14 +147,20 @@ function selectInstallerAsset(assetsOrRelease, options = {}) {
   const expectedRaw = opts.expectedVersion == null ? null : parseSemver(String(opts.expectedVersion));
   const expectedVersion = expectedRaw ? expectedRaw.normalized : null;
   if (opts.expectedVersion != null && !expectedVersion) return null;
-  for (const asset of assets) {
+  const platform = opts.platform || process.platform;
+  // Linux updates prefer the recommended deb package; AppImage remains the
+  // fallback when a release has no trusted canonical deb.
+  const candidates = platform === 'linux'
+    ? assets.slice().sort((a, b) => linuxAssetRank(a && a.name) - linuxAssetRank(b && b.name))
+    : assets;
+  for (const asset of candidates) {
     if (!asset || typeof asset !== 'object') continue;
     const name = asset.name;
-    if (!isInstallerAssetName(name)) continue;
-    const version = getInstallerAssetVersion(name);
+    if (!isInstallerAssetName(name, platform)) continue;
+    const version = getInstallerAssetVersion(name, platform);
     if (expectedVersion && version !== expectedVersion) continue;
     const url = asset.browser_download_url;
-    if (!isTrustedInstallerUrl(url, name, config)) continue;
+    if (!isTrustedInstallerUrl(url, name, config, platform)) continue;
     return { name, url, version, asset };
   }
   return null;
@@ -165,7 +202,7 @@ function evaluateLatestRelease(release, currentVersion, options = {}) {
   const latest = parseSemver(latestTag);
   if (!latest) return buildFailedUpdateInfo(currentVersion, 'invalid_latest_tag', config);
   const hasUpdate = compareSemver(latest.normalized, current.normalized) > 0;
-  const selected = selectInstallerAsset(release.assets, { channel: config.channel, expectedVersion: latest.normalized });
+  const selected = selectInstallerAsset(release.assets, { channel: config.channel, expectedVersion: latest.normalized, platform: options.platform });
   const htmlUrl = isTrustedReleasePageUrl(release.html_url, config) ? release.html_url : config.releasesUrl;
   return {
     ok: true,
@@ -186,6 +223,11 @@ module.exports = {
   GITHUB_OWNER,
   GITHUB_REPO,
   INSTALLER_ASSET_PATTERN,
+  LINUX_INSTALLER_ASSET_PATTERN,
+  LINUX_ASSET_PRIORITY,
+  canonicalLinuxAssetName,
+  linuxAssetRank,
+  assetPatternForPlatform,
   resolveUpdateChannel,
   getUpdateChannelConfig: resolveUpdateChannel,
   parseSemver,

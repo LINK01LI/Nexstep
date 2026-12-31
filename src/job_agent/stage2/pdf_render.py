@@ -6,6 +6,7 @@ import base64
 import html
 import json
 import mimetypes
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -221,7 +222,7 @@ def _template_css_override(template_id: str) -> str:
     if tid == "editorial_academic":
         return """
   /* Template: editorial_academic (serif editorial with clean framed ID photo) */
-  body { font-family: "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif !important; color: #1F2937 !important; }
+  body { font-family: "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif !important; color: #1F2937 !important; }
   .top-stripe { display: none !important; }
   .header { flex-direction: row !important; justify-content: space-between !important; align-items: center !important; text-align: left !important; border-bottom: 1.5px solid #1F2937 !important; padding-bottom: 3.5mm !important; gap: 5mm !important; }
   .header-left { display: flex !important; flex-direction: column !important; align-items: flex-start !important; }
@@ -240,7 +241,7 @@ def _template_css_override(template_id: str) -> str:
         return """
   /* Template: ats_plain_single ("Ledger Blue" finance/accounting ATS single column) */
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif !important;
+    font-family: "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif !important;
     color: #111827 !important;
   }
   .top-stripe { display: none !important; }
@@ -894,7 +895,7 @@ def render_resume_html(
     padding: 0;
   }}
   body {{
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-family: "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     color: #2d3748;
     background: #ffffff;
     line-height: {metrics['body_lh']};
@@ -1315,10 +1316,21 @@ def _html_to_pdf_bytes_and_height(html_text: str, *, auto_fit_single_page: bool 
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
+        launch_options: dict[str, Any] = {"headless": True}
+        if os.name == "nt":
+            launch_options["channel"] = "msedge"
+        else:
+            from ..launcher import find_chromium_executable
+
+            system_browser = find_chromium_executable()
+            if system_browser is not None:
+                launch_options["executable_path"] = str(system_browser)
         try:
-            browser = p.chromium.launch(channel="msedge", headless=True)
+            browser = p.chromium.launch(**launch_options)
         except PlaywrightError:
-            browser = p.chromium.launch(headless=True)
+            launch_options.pop("channel", None)
+            launch_options.pop("executable_path", None)
+            browser = p.chromium.launch(**launch_options)
         page = browser.new_page(viewport={"width": 794, "height": 1123})
         page.set_content(html_text, wait_until="load")
         scroll_height = float(

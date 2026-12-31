@@ -93,6 +93,8 @@ def upsert_env_vars(env_path: Path, updates: dict[str, str]) -> list[str]:
         new_lines.append(f"{key}={val}")
 
     env_path.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
+    if os.name != "nt":
+        env_path.chmod(0o600)
     for key, val in clean_updates.items():
         os.environ[key] = val
     return list(clean_updates.keys())
@@ -121,17 +123,37 @@ def _read_env_map(root: Path) -> dict[str, str]:
     return merged
 
 
-def query_daily_email_schedule(*, force_refresh: bool = False) -> dict[str, Any]:
-    """Query daily digest email schedule status with a 60s TTL cache to avoid blocking PowerShell calls."""
-    global _SCHEDULE_CACHE
-    if os.name != "nt":
+def _schedule_platform() -> str:
+    if sys.platform.startswith("linux"):
+        return "linux"
+    if os.name == "nt":
+        return "windows" if sys.platform.startswith("win") else "unsupported"
+    if sys.platform.startswith("darwin"):
+        return "unsupported"
+    return "linux"
+
+
+def query_daily_email_schedule(
+    *,
+    force_refresh: bool = False,
+    platform: str | None = None,
+    linux_options: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Query daily digest email schedule status with a 60s TTL cache to avoid blocking calls."""
+    kind = (platform or _schedule_platform()).lower()
+    if kind in {"linux", "systemd"}:
+        from .linux_schedule import query_linux_schedule
+
+        return query_linux_schedule(force_refresh=force_refresh, **(linux_options or {}))
+    if kind != "windows":
         return {
             "supported": False,
             "enabled": False,
             "send_time": "16:00",
             "timezone": "Asia/Shanghai (UTC+8)",
-            "note": "非 Windows 系统可通过 crontab 配置：0 16 * * * job-agent daily-cycle --skip-sync --skip-edge --skip-prefilter --skip-llm --send-email",
+            "note": "当前系统不支持自动配置每日定时邮件；Windows 使用任务计划程序，Linux 使用 systemd 用户定时器。",
         }
+    global _SCHEDULE_CACHE
     now = time.monotonic()
     if not force_refresh:
         with _SCHEDULE_CACHE_LOCK:
@@ -189,19 +211,33 @@ def configure_daily_email_schedule(
     enabled: bool,
     send_time: str = "16:00",
     root: Path | None = None,
+    platform: str | None = None,
+    linux_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Enable/disable Windows Task Scheduler daily email trigger cleanly."""
+    """Enable/disable the native daily email trigger (Windows Task Scheduler or Linux systemd user timer)."""
     clean_time = (send_time or "16:00").strip()
     if not _TIME_RE.match(clean_time):
         raise ValueError(f"时间格式须为 HH:MM（例如 16:00），收到：{send_time!r}")
-    resolved_root = (root or get_project_root()).resolve()
+    kind = (platform or _schedule_platform()).lower()
 
-    if os.name != "nt":
+    if kind in {"linux", "systemd"}:
+        from .linux_schedule import configure_linux_schedule
+
+        opts = dict(linux_options or {})
+        opts.pop("enabled", None)
+        opts.pop("send_time", None)
+        if root is not None:
+            opts["root"] = root
+        return configure_linux_schedule(enabled=enabled, send_time=clean_time, **opts)
+
+    resolved_root = (root or get_project_root()).resolve()
+    if kind != "windows":
         hh, mm = clean_time.split(":")
         return {
             "status": "unsupported_os",
             "enabled": False,
             "send_time": clean_time,
+            "note": "当前系统不支持自动配置每日定时邮件；Windows 使用任务计划程序，Linux 使用 systemd 用户定时器。",
             "cron_hint": f"{int(mm)} {int(hh)} * * * cd {resolved_root} && .venv/bin/python -m job_agent.cli daily-cycle --skip-sync --skip-edge --skip-prefilter --skip-llm --send-email",
         }
 

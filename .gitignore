@@ -1,4 +1,4 @@
-﻿# Byte-compiled / optimized / DLL files
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
 *$py.class
@@ -248,6 +248,10 @@ local/
 *.local.html
 desktop/node_modules/
 desktop/dist/
+
+.linux-workspace/
+.linux-build-smoke/
+release-linux/
 
 # === 仅公开上传 App：排除开发过程规划、内部工作流与个人文件 ===
 Product Program/

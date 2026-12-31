@@ -2372,9 +2372,19 @@ REVIEW_HTML = """<!DOCTYPE html>
       const sch = d.schedule || {};
       el('cfgSchedEnabled').checked = Boolean(sch.enabled);
       el('cfgSchedTime').value = sch.send_time || '16:00';
-      el('cfgSchedHint').textContent = sch.supported
-        ? `当前状态：${sch.enabled ? '已开启 (' + sch.send_time + ' ' + (sch.timezone || '') + ')' : '未启用'}`
-        : (sch.note || '当前系统请配合 crontab 使用');
+      if (!sch.supported) {
+        el('cfgSchedHint').textContent = sch.note || '当前系统不支持自动配置每日定时';
+      } else if (sch.error) {
+        el('cfgSchedHint').textContent = `定时任务状态读取失败：${sch.error}`;
+      } else if (sch.backend === 'systemd' ? (sch.enabled && sch.active) : sch.enabled) {
+        const backendLabel = sch.backend === 'systemd' ? 'systemd 用户定时器' : '任务计划程序';
+        el('cfgSchedHint').textContent = `当前状态：已开启（${backendLabel} · 每日 ${sch.send_time || '16:00'} ${sch.timezone || ''}）` + (sch.next_run ? ` · 下次触发：${sch.next_run}` : '');
+      } else if (sch.enabled) {
+        el('cfgSchedHint').textContent = `定时器已启用但当前未运行（${sch.state || sch.is_active || '状态未知'}），请检查 systemd 用户会话。`;
+      } else {
+        const disabledNote = sch.installed === false && sch.backend === 'systemd' ? '当前状态：未启用（尚未配置）' : '当前状态：已关闭';
+        el('cfgSchedHint').textContent = sch.note || disabledNote;
+      }
 
       const m = d.master || {};
       el('cfgMasterState').textContent = m.loaded
@@ -2703,7 +2713,9 @@ REVIEW_HTML = """<!DOCTYPE html>
       body: JSON.stringify({ enabled: el('cfgSchedEnabled').checked, send_time: el('cfgSchedTime').value || '16:00' }),
     });
     const d = await res.json();
-    showToast(res.ok ? (d.enabled ? `已启用每日 ${d.send_time} 定时发送` : '已关闭定时') : (d.detail || '操作失败'));
+    if (!res.ok) showToast(d.detail || '操作失败');
+    else if (d.status === 'unsupported_os') showToast(d.note || '当前系统不支持自动配置每日定时');
+    else showToast(d.enabled ? `已启用每日 ${d.send_time} 定时发送` : '已关闭定时');
     await loadSettingsPanel();
   });
 

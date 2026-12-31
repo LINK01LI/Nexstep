@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -301,7 +302,7 @@ def test_stage2_end_to_end_match_retry_and_single_page_pdf(tmp_path: Path) -> No
     assert pdf_path.exists()
     reader = PdfReader(str(pdf_path))
     assert len(reader.pages) == 1
-    extracted = reader.pages[0].extract_text() or ""
+    extracted = unicodedata.normalize("NFKC", reader.pages[0].extract_text() or "")
     assert "信息管理与信息系统" in extracted
     assert "用友" in extracted
 

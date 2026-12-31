@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Stable release tag to publish (must already exist, e.g. v1.4.2)"
+        description: "Stable release tag to publish (must already exist, e.g. v1.6.0)"
         required: true
         default: ""
         type: string
@@ -159,8 +159,6 @@ jobs:
           .\desktop\backend-bin\job-agent-backend\job-agent-backend.exe doctor
       - name: Install desktop dependencies & build single NSIS installer
         working-directory: desktop
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           npm ci
           npx electron-builder --win nsis --publish never
@@ -201,20 +199,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path desktop/dist | Out-Null
           Compress-Archive -Path extensions/job_auto_collector/* -DestinationPath desktop/dist/Nexstep-Edge-Extension.zip -Force
-      - name: Generate SHA-256 checksums
-        working-directory: desktop/dist
-        shell: pwsh
-        env:
-          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          $installer = "Nexstep-Setup-$env:EXPECTED_VERSION.exe"
-          $blockmap = "$installer.blockmap"
-          Get-FileHash -Algorithm SHA256 -LiteralPath @(
-            $installer,
-            $blockmap,
-            "latest.yml",
-            "Nexstep-Edge-Extension.zip"
-          ) | Format-Table -AutoSize | Out-File -Encoding utf8 SHA256SUMS.txt
       - name: Upload workflow build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -224,11 +208,84 @@ jobs:
             desktop/dist/Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe.blockmap
             desktop/dist/latest.yml
             desktop/dist/Nexstep-Edge-Extension.zip
-            desktop/dist/SHA256SUMS.txt
+          retention-days: 14
+
+  build-linux:
+    needs: [prepare, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            frontend/package-lock.json
+            desktop/package-lock.json
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools fakeroot patchelf desktop-file-utils
+      - name: Build frontend bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build zero-dependency Python backend executable (PyInstaller)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyinstaller
+          python desktop/build_backend.py
+      - name: Smoke test standalone backend executable
+        run: |
+          JOB_AUTO_ROOT="$RUNNER_TEMP/job_auto_exe_smoke" ./desktop/backend-bin/job-agent-backend/job-agent-backend doctor
+      - name: Install desktop dependencies & build Linux AppImage and deb
+        working-directory: desktop
+        run: |
+          npm ci
+          npx electron-builder --linux AppImage deb --x64 --publish never
+      - name: Assert canonical Linux AppImage, deb and metadata before upload
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          expected_appimage="Nexstep-${EXPECTED_VERSION}-x86_64.AppImage"
+          expected_deb="Nexstep_${EXPECTED_VERSION}_amd64.deb"
+          mapfile -t appimages < <(find desktop/dist -maxdepth 1 -type f -name '*.AppImage' -printf '%f\n' | sort)
+          mapfile -t debs < <(find desktop/dist -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort)
+          if [ "${#appimages[@]}" -ne 1 ] || [ "${appimages[0]}" != "$expected_appimage" ]; then
+            echo "::error::Expected exactly one canonical AppImage $expected_appimage, found: ${appimages[*]:-none}"
+            exit 1
+          fi
+          if [ "${#debs[@]}" -ne 1 ] || [ "${debs[0]}" != "$expected_deb" ]; then
+            echo "::error::Expected exactly one canonical deb $expected_deb, found: ${debs[*]:-none}"
+            exit 1
+          fi
+          if [ ! -f desktop/dist/latest-linux.yml ]; then
+            echo "::error::Missing Linux update metadata: desktop/dist/latest-linux.yml"
+            exit 1
+          fi
+          echo "Verified canonical Linux installers and update metadata: $expected_appimage, $expected_deb"
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexstep-linux-installers
+          path: |
+            desktop/dist/Nexstep-${{ needs.prepare.outputs.version }}-x86_64.AppImage
+            desktop/dist/Nexstep_${{ needs.prepare.outputs.version }}_amd64.deb
+            desktop/dist/latest-linux.yml
           retention-days: 14
 
   publish:
-    needs: [prepare, build-windows]
+    needs: [prepare, build-windows, build-linux]
     runs-on: ubuntu-latest
     concurrency:
       group: nexstep-stable-release-publish
@@ -243,11 +300,33 @@ jobs:
           python-version: "3.12"
       - name: Install release cleanup dependency
         run: python -m pip install "pyyaml>=6.0.1"
-      - name: Download packaged release files
+      - name: Download Windows packaged release files
         uses: actions/download-artifact@v4
         with:
           name: nexstep-windows-installers
           path: desktop/dist
+      - name: Download Linux packaged release files
+        uses: actions/download-artifact@v4
+        with:
+          name: nexstep-linux-installers
+          path: desktop/dist
+      - name: Generate SHA-256 checksums for all release and technical assets
+        working-directory: desktop/dist
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          version="$EXPECTED_VERSION"
+          sha256sum \
+            "Nexstep-Setup-${version}.exe" \
+            "Nexstep-Setup-${version}.exe.blockmap" \
+            "latest.yml" \
+            "latest-linux.yml" \
+            "Nexstep-${version}-x86_64.AppImage" \
+            "Nexstep_${version}_amd64.deb" \
+            "Nexstep-Edge-Extension.zip" \
+            > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Upload GitHub Release assets
         uses: softprops/action-gh-release@v2
         env:
@@ -257,6 +336,8 @@ jobs:
           name: Nexstep ${{ needs.prepare.outputs.tag }}
           files: |
             desktop/dist/Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe
+            desktop/dist/Nexstep-${{ needs.prepare.outputs.version }}-x86_64.AppImage
+            desktop/dist/Nexstep_${{ needs.prepare.outputs.version }}_amd64.deb
           generate_release_notes: true
       - name: Write clear installer download entry
         env:
@@ -278,13 +359,19 @@ jobs:
               "gh", "api", f"repos/{repo}/releases/tags/{tag}",
           ], text=True))
           installer = f"Nexstep-Setup-{version}.exe"
-          download = f"https://github.com/{repo}/releases/download/{tag}/{installer}"
+          appimage = f"Nexstep-{version}-x86_64.AppImage"
+          deb = f"Nexstep_{version}_amd64.deb"
+          download = f"https://github.com/{repo}/releases/download/{tag}"
           technical = f"https://github.com/{repo}/releases/tag/{tag}-assets"
-          header = f"""## 下载 Windows 安装包
+          header = f"""## 下载安装包
 
-          **[点击下载 Nexstep {tag}（{installer}）]({download})**
+          **Windows（推荐）**：[点击下载 Nexstep {tag} Windows 安装包（{installer}）]({download}/{installer})
 
-          普通使用者只需要上面这一个安装包。下载后双击，按安装向导操作即可。
+          **Ubuntu 24.04（推荐，应用内更新优先）**：[点击下载 deb 安装包（{deb}）]({download}/{deb})
+
+          **Ubuntu 24.04 免安装版**：[点击下载 AppImage（{appimage}）]({download}/{appimage})
+
+          Windows 使用者下载 EXE 后双击，按安装向导操作即可；Ubuntu 24.04 使用者推荐下载 deb（可执行 `sudo apt install ./{deb}`），AppImage 可赋予可执行权限后直接运行。**WSL/WSLg 推荐 deb**；本机 AppImage 的 FUSE/解包冷启动存在环境差异，不作为 WSL 首选。
 
           更新元数据、校验和与可选扩展已移至[技术资源页]({technical})，普通使用者无需下载。
 
@@ -312,12 +399,13 @@ jobs:
           files: |
             desktop/dist/Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe.blockmap
             desktop/dist/latest.yml
+            desktop/dist/latest-linux.yml
             desktop/dist/Nexstep-Edge-Extension.zip
             desktop/dist/SHA256SUMS.txt
           body: |
-            此页面仅供开发者核验 ${{ needs.prepare.outputs.tag }} 的更新元数据、完整性校验和可选扩展。
+            此页面仅供开发者核验 ${{ needs.prepare.outputs.tag }} 的 Windows/Linux 更新元数据、完整性校验和可选扩展。
 
-            普通使用者请返回 [${{ needs.prepare.outputs.tag }} 正式版](https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }})，只需下载 Windows 安装 EXE。
+            普通使用者请返回 [${{ needs.prepare.outputs.tag }} 正式版](https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }})：Windows 下载 EXE，Ubuntu 24.04 推荐下载 deb，也可下载 AppImage。
       - name: Prune obsolete release installer assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

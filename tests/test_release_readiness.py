@@ -41,11 +41,11 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
         (root / "extensions" / "job_auto_collector" / "manifest.json").read_text(encoding="utf-8")
     )
 
-    assert pkg_version == "1.5.1"
-    assert py_ver == "1.5.1"
-    assert desktop_pkg["version"] == "1.5.1"
-    assert frontend_pkg["version"] == "1.5.1"
-    assert ext_manifest["version"] == "1.5.1"
+    assert pkg_version == "1.6.0"
+    assert py_ver == "1.6.0"
+    assert desktop_pkg["version"] == "1.6.0"
+    assert frontend_pkg["version"] == "1.6.0"
+    assert ext_manifest["version"] == "1.6.0"
     frontend_lock = json.loads((root / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
     lz_string = frontend_lock["packages"]["node_modules/lz-string"]
     assert lz_string["version"] == "1.5.0"
@@ -56,25 +56,98 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
     assert "ruff check" in workflow
     assert "npm --prefix desktop test" in workflow
     assert "electron-builder --win nsis --publish never" in workflow
+    assert "electron-builder --linux AppImage deb --x64 --publish never" in workflow
     assert "portable" not in workflow.lower()
     assert "*.exe" not in workflow
     assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe" in workflow
+    assert "Nexstep-${{ needs.prepare.outputs.version }}-x86_64.AppImage" in workflow
+    assert "Nexstep_${{ needs.prepare.outputs.version }}_amd64.deb" in workflow
+
+    build_windows = workflow[workflow.index("  build-windows:"):workflow.index("  build-linux:")]
+    build_linux = workflow[workflow.index("  build-linux:"):workflow.index("  publish:")]
+    publish = workflow[workflow.index("  publish:"):]
+
+    # Windows keeps its single canonical installer, update metadata and embedded-ICO gates.
+    assert "runs-on: windows-latest" in build_windows
+    assert "Assert exactly one canonical Windows installer before upload" in build_windows
+    assert "Expected exactly one Windows installer" in build_windows
+    assert "Verify embedded Nexstep executable icon" in build_windows
+    assert "tests/test_windows_icon.py" in build_windows
+    assert "Nexstep-Edge-Extension.zip" in build_windows
+    windows_assert = build_windows[
+        build_windows.index("Assert exactly one canonical Windows installer before upload"):
+        build_windows.index("Verify embedded Nexstep executable icon")
+    ]
+    assert "latest-linux.yml" not in windows_assert
+    assert "latest-linux.yml" not in build_windows
+    assert "AppImage" not in windows_assert
+    assert ".deb" not in windows_assert
+    assert "Nexstep-Setup-$expectedVersion.exe" in windows_assert
+    assert "EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}" in windows_assert
+
+    # Linux builds the PyInstaller backend and both AppImage/deb on Ubuntu 24.04.
+    assert "runs-on: ubuntu-24.04" in build_linux
+    assert "python desktop/build_backend.py" in build_linux
+    assert "./desktop/backend-bin/job-agent-backend/job-agent-backend doctor" in build_linux
+    assert "electron-builder --linux AppImage deb --x64 --publish never" in build_linux
+    assert "Assert canonical Linux AppImage, deb and metadata before upload" in build_linux
+    assert "Expected exactly one canonical AppImage" in build_linux
+    assert "Expected exactly one canonical deb" in build_linux
+    assert "latest-linux.yml" in build_linux
+    assert "name: nexstep-linux-installers" in build_linux
+    assert "ref: ${{ needs.prepare.outputs.tag }}" in build_linux
+
+    # Publish waits for both platforms and downloads both artifact sets.
+    assert "needs: [prepare, build-windows, build-linux]" in publish
+    assert "name: nexstep-windows-installers" in publish
+    assert "name: nexstep-linux-installers" in publish
+    for step in (
+        "Download Windows packaged release files",
+        "Download Linux packaged release files",
+        "Generate SHA-256 checksums for all release and technical assets",
+    ):
+        assert publish.index(step) < publish.index("Upload GitHub Release assets")
+
+    # SHA256SUMS covers every stable installer and every technical asset.
+    checksum_step = publish[
+        publish.index("Generate SHA-256 checksums for all release and technical assets"):
+        publish.index("Upload GitHub Release assets")
+    ]
+    for entry in (
+        '"Nexstep-Setup-${version}.exe"',
+        '"Nexstep-Setup-${version}.exe.blockmap"',
+        '"latest.yml"',
+        '"latest-linux.yml"',
+        '"Nexstep-${version}-x86_64.AppImage"',
+        '"Nexstep_${version}_amd64.deb"',
+        '"Nexstep-Edge-Extension.zip"',
+    ):
+        assert entry in checksum_step, entry
+
     main_upload = workflow[workflow.index("- name: Upload GitHub Release assets"):workflow.index("- name: Upload separate technical resource assets")]
     technical_upload = workflow[workflow.index("- name: Upload separate technical resource assets"):workflow.index("- name: Prune obsolete release installer assets")]
-    assert main_upload.count("desktop/dist/") == 1
-    assert "latest.yml" not in main_upload
-    assert ".blockmap" not in main_upload
-    assert "SHA256SUMS.txt" not in main_upload
-    assert "Nexstep-Edge-Extension.zip" not in main_upload
-    for name in ("latest.yml", ".exe.blockmap", "Nexstep-Edge-Extension.zip", "SHA256SUMS.txt"):
-        assert name in technical_upload
+    assert main_upload.count("desktop/dist/") == 3
+    assert "Nexstep-Setup-${{ needs.prepare.outputs.version }}.exe" in main_upload
+    assert "Nexstep-${{ needs.prepare.outputs.version }}-x86_64.AppImage" in main_upload
+    assert "Nexstep_${{ needs.prepare.outputs.version }}_amd64.deb" in main_upload
+    for name in ("latest.yml", "latest-linux.yml", ".blockmap", "SHA256SUMS.txt", "Nexstep-Edge-Extension.zip"):
+        assert name not in main_upload, name
+    for name in ("latest.yml", "latest-linux.yml", ".exe.blockmap", "Nexstep-Edge-Extension.zip", "SHA256SUMS.txt"):
+        assert name in technical_upload, name
     assert "prerelease: true" in technical_upload
     assert "${{ needs.prepare.outputs.tag }}-assets" in technical_upload
     assert "generate_release_notes: true" in main_upload
     assert "Write clear installer download entry" in workflow
     assert "original = str(release.get(\"body\") or \"\").strip()" in workflow
     assert "header + original" in workflow
-    assert "Assert exactly one canonical Windows installer before upload" in workflow
+    assert 'if tag == "v1.5.1":' in workflow
+    notes_step = workflow[workflow.index("- name: Write clear installer download entry"):workflow.index("- name: Upload separate technical resource assets")]
+    assert "appimage = f\"Nexstep-{version}-x86_64.AppImage\"" in notes_step
+    assert "deb = f\"Nexstep_{version}_amd64.deb\"" in notes_step
+    assert "推荐，应用内更新优先" in notes_step
+    assert "{download}/{installer}" in notes_step
+    assert "{download}/{deb}" in notes_step
+    assert "{download}/{appimage}" in notes_step
     assert "scripts/prune_github_releases.py" in workflow
     assert "concurrency:" in workflow
     assert "cancel-in-progress: false" in workflow
@@ -92,7 +165,7 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
         "ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}"
         in workflow
     )
-    assert workflow.count("ref: ${{ needs.prepare.outputs.tag }}") >= 3
+    assert workflow.count("ref: ${{ needs.prepare.outputs.tag }}") >= 4
     assert "required: true" in workflow
     for version_file in (
         "pyproject.toml",
@@ -112,9 +185,9 @@ def test_version_alignment_and_release_workflow_contracts() -> None:
 def test_official_website_has_one_direct_installer_download() -> None:
     root = _repo_root()
     links = (root / "website" / "src" / "downloads.ts").read_text(encoding="utf-8")
-    assert "LATEST_TAG = 'v1.5.1'" in links
-    assert "/releases/download/v1.5.1/Nexstep-Setup-1.5.1.exe" in links
-    assert "/releases/tag/v1.5.1-assets" in links
+    assert "LATEST_TAG = 'v1.6.0'" in links
+    assert "/releases/download/v1.6.0/Nexstep-Setup-1.6.0.exe" in links
+    assert "/releases/tag/v1.6.0-assets" in links
 
     app = (root / "website" / "src" / "App.tsx").read_text(encoding="utf-8")
     video = (root / "website" / "src" / "components" / "HeroVideoStage.tsx").read_text(encoding="utf-8")

@@ -14,13 +14,32 @@ const {
   buildFailedUpdateInfo,
 } = require('./update-config');
 
+const IS_WSL = process.platform === 'linux' && (
+  Boolean(process.env.WSL_DISTRO_NAME) || /microsoft/i.test(fs.readFileSync('/proc/version', 'utf8'))
+);
+if (IS_WSL && process.env.NEXSTEP_WSL_SOFTWARE_RENDERING !== '0') {
+  // Use Mesa software rendering on WSL to avoid hardware/GL compositor differences.
+  process.env.LIBGL_ALWAYS_SOFTWARE = process.env.LIBGL_ALWAYS_SOFTWARE || '1';
+  process.env.GALLIUM_DRIVER = process.env.GALLIUM_DRIVER || 'llvmpipe';
+  app.commandLine.appendSwitch('enable-logging', 'stderr');
+  app.commandLine.appendSwitch('in-process-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  app.commandLine.appendSwitch('use-gl', 'angle');
+  app.commandLine.appendSwitch('use-angle', 'swiftshader');
+}
+
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.JOB_AUTO_PORT || 8788);
 const CDP_PORT = Number(process.env.JOB_AUTO_CDP_PORT || 9222);
 const BASE_URL = `http://${HOST}:${PORT}`;
+const BACKEND_STARTUP_TIMEOUT_MS = Math.max(5000, Number(process.env.JOB_AUTO_BACKEND_TIMEOUT_MS || 25000));
+const BACKEND_STARTUP_DEADLINE_MS = IS_WSL
+  ? Math.max(BACKEND_STARTUP_TIMEOUT_MS, 120000)
+  : BACKEND_STARTUP_TIMEOUT_MS;
 const SESSION_API_TOKEN = process.env.JOB_AUTO_API_TOKEN || crypto.randomBytes(24).toString('hex');
 
 let mainWindow = null;
+let activeSplashWindow = null;
 let tray = null;
 let sidecarProc = null;
 let startedSidecarByUs = false;
@@ -182,17 +201,19 @@ function resolvePythonExecutable(projectRoot) {
   const candidates = [
     path.join(projectRoot, '.venv', 'Scripts', 'python.exe'),
     path.join(projectRoot, '.venv', 'bin', 'python'),
+    path.join(projectRoot, '.venv', 'bin', 'python3'),
     path.join(resolveUserDataRoot(), '.venv', 'Scripts', 'python.exe'),
     path.resolve(process.execPath, '..', '..', '..', '.venv', 'Scripts', 'python.exe'),
     path.resolve(process.execPath, '..', '.venv', 'Scripts', 'python.exe'),
-    'python',
+    path.resolve(process.execPath, '..', '.venv', 'bin', 'python'),
+    process.platform === 'win32' ? 'python' : 'python3',
   ];
   for (const cand of candidates) {
-    if (cand === 'python' || fs.existsSync(cand)) {
+    if (cand === 'python' || cand === 'python3' || fs.existsSync(cand)) {
       return cand;
     }
   }
-  return 'python';
+  return process.platform === 'win32' ? 'python' : 'python3';
 }
 
 function httpRequest(url, method = 'GET', timeoutMs = 1500) {
@@ -320,7 +341,7 @@ async function ensureSidecarRunning() {
   });
 
   const startedMs = Date.now();
-  const deadline = startedMs + 25000;
+  const deadline = startedMs + BACKEND_STARTUP_DEADLINE_MS;
   let pollCount = 0;
   while (Date.now() < deadline) {
     if (await isBackendReady()) {
@@ -421,6 +442,7 @@ function checkGitHubLatestRelease() {
           resolve(evaluateLatestRelease(parsed, app.getVersion(), {
             channel: UPDATE_CHANNEL,
             statusCode: res.statusCode || 0,
+            platform: process.platform,
           }));
         });
       },
@@ -502,8 +524,13 @@ function registerIpcHandlers() {
     const ok = await ensureSidecarRunning();
     if (ok && mainWindow && !mainWindow.isDestroyed()) {
       await mainWindow.loadURL(`${BASE_URL}/review`);
-    } else if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('sidecar:status', {
+      await new Promise((r) => setTimeout(r, 220));
+      await revealMainWindow(mainWindow);
+    } else {
+      const statusWindow = activeSplashWindow && !activeSplashWindow.isDestroyed()
+        ? activeSplashWindow
+        : mainWindow;
+      if (statusWindow && !statusWindow.isDestroyed()) statusWindow.webContents.send('sidecar:status', {
         state: 'error',
         message: '重试启动仍未就绪，请点击「打开日志目录」检查 sidecar_desktop.log 或端口 8788 是否被占用。',
       });
@@ -599,7 +626,14 @@ function showWindow(targetPath = '/review') {
 function createTray() {
   if (tray) return;
   const icon = loadAppIcon();
-  tray = new Tray(icon);
+  try {
+    tray = new Tray(icon);
+  } catch (error) {
+    // Some Linux shells have no AppIndicator/tray service; keep the main window usable.
+    console.warn('[desktop] Tray unavailable:', error && error.message ? error.message : error);
+    tray = null;
+    return;
+  }
   tray.setToolTip('下一站 · Nexstep 求职智能体');
   const menu = Menu.buildFromTemplate([
     { label: '打开 下一站', click: () => showWindow('/review') },
@@ -707,6 +741,16 @@ async function crossfadeSplashToMain(splashWin, mainWin) {
       splashWin.setAlwaysOnTop(true);
       splashWin.webContents.executeJavaScript("document.body.classList.add('exiting')").catch(() => {});
     }
+    if (IS_WSL) {
+      // WSLg can terminate frameless windows during native opacity transitions.
+      // Keep the full splash animation, then perform a single deterministic handoff.
+      await new Promise((r) => setTimeout(r, 280));
+      if (!mainWin.isDestroyed()) {
+        mainWin.show();
+        mainWin.focus();
+      }
+      return;
+    }
     mainWin.setOpacity(0);
     mainWin.show();
     const durationMs = 340;
@@ -732,6 +776,18 @@ async function crossfadeSplashToMain(splashWin, mainWin) {
     if (splashWin && !splashWin.isDestroyed()) {
       splashWin.destroy();
     }
+  }
+}
+
+async function revealMainWindow(mainWin) {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  const splash = activeSplashWindow;
+  activeSplashWindow = null;
+  if (splash && !splash.isDestroyed()) {
+    await crossfadeSplashToMain(splash, mainWin);
+  } else {
+    mainWin.show();
+    mainWin.focus();
   }
 }
 
@@ -768,6 +824,7 @@ async function createWindow(initialPath = '/review') {
         textMode: splashTheme.textMode,
       },
     });
+    activeSplashWindow = splashWin;
   }
 
   mainWindow = new BrowserWindow({
@@ -834,22 +891,17 @@ async function createWindow(initialPath = '/review') {
     if (hasSplash && elapsed < minSplashMs) {
       await new Promise((r) => setTimeout(r, minSplashMs - elapsed));
     }
-    if (splashWin && !splashWin.isDestroyed()) {
-      await crossfadeSplashToMain(splashWin, mainWindow);
-    } else if (!mainWindow.isDestroyed()) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    await revealMainWindow(mainWindow);
     syncOptimisticCache();
   } else if (mainWindow && !mainWindow.isDestroyed()) {
     const errWin = splashWin && !splashWin.isDestroyed() ? splashWin : mainWindow;
     if (hasSplash) {
       errWin.webContents.send('sidecar:status', {
         state: 'error',
-        message: '内置本地后端服务未能在 25 秒内就绪，请检查日志目录或 8788 端口占用。',
+        message: `内置本地后端服务未能在 ${Math.round(BACKEND_STARTUP_DEADLINE_MS / 1000)} 秒内就绪，请检查日志目录或 ${PORT} 端口占用。`,
       });
     } else {
-      await mainWindow.loadURL(buildLoadingHtml('内置本地后端服务未能在 25 秒内就绪。'));
+      await mainWindow.loadURL(buildLoadingHtml(`内置本地后端服务未能在 ${Math.round(BACKEND_STARTUP_DEADLINE_MS / 1000)} 秒内就绪。`));
     }
   }
 }

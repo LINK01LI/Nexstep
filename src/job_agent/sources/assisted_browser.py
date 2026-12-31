@@ -11,6 +11,7 @@ Compliance & Ethics Notice:
 
 from __future__ import annotations
 
+import os
 import random
 import time
 from datetime import datetime
@@ -285,17 +286,21 @@ def collect_via_assisted_browser(
             "  2) 在日常普通 Edge 中加载 extensions/job_auto_collector 扩展，打开 zhipin.com 后点扩展一键采集。"
         )
     with sync_playwright() as p:
+        launch_options: dict[str, Any] = {"user_data_dir": str(user_data_dir), "headless": False}
+        if os.name == "nt":
+            launch_options["channel"] = "msedge"
+        else:
+            from ..launcher import find_chromium_executable
+
+            system_browser = find_chromium_executable()
+            if system_browser is not None:
+                launch_options["executable_path"] = str(system_browser)
         try:
-            context = p.chromium.launch_persistent_context(
-                user_data_dir=str(user_data_dir),
-                channel="msedge",
-                headless=False,
-            )
+            context = p.chromium.launch_persistent_context(**launch_options)
         except PlaywrightError:
-            context = p.chromium.launch_persistent_context(
-                user_data_dir=str(user_data_dir),
-                headless=False,
-            )
+            launch_options.pop("channel", None)
+            launch_options.pop("executable_path", None)
+            context = p.chromium.launch_persistent_context(**launch_options)
 
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(SITE_URLS[site], wait_until="domcontentloaded")

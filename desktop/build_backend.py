@@ -1,4 +1,4 @@
-"""Build standalone PyInstaller sidecar executable (`job-agent-backend.exe`) for Electron."""
+"""Build the standalone PyInstaller sidecar for Windows or Linux Electron builds."""
 
 from __future__ import annotations
 
@@ -192,6 +192,10 @@ def main() -> int:
     built_exe = bundle_dir / exe_name
     if not built_exe.is_file():
         raise FileNotFoundError(f"Expected bundled backend not found: {built_exe}")
+    if os.name != "nt":
+        built_exe.chmod(built_exe.stat().st_mode | 0o755)
+        if not os.access(built_exe, os.X_OK):
+            raise PermissionError(f"Bundled backend is not executable: {built_exe}")
     pruned = prune_pyinstaller_bundle(bundle_dir)
     saved_mb = pruned["saved_bytes"] / (1024 * 1024)
     print(

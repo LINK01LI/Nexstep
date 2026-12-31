@@ -76,10 +76,11 @@ def resolve_extension_paths(*, root: Path | None = None) -> list[Path]:
         if ext_root.is_dir():
             for child in sorted(ext_root.iterdir()):
                 if child.is_dir() and (child / "manifest.json").is_file():
-                    key = str(child.resolve()).lower()
+                    resolved = child.resolve()
+                    key = str(resolved).lower() if os.name == "nt" else str(resolved)
                     if key not in seen:
                         seen.add(key)
-                        found.append(child.resolve())
+                        found.append(resolved)
 
     extra_raw = os.getenv("JOB_AUTO_EXTRA_EXTENSIONS", "").strip()
     if extra_raw:
@@ -87,10 +88,11 @@ def resolve_extension_paths(*, root: Path | None = None) -> list[Path]:
         for part in extra_raw.split(sep):
             cand = Path(part.strip()).expanduser()
             if cand.is_dir() and (cand / "manifest.json").is_file():
-                key = str(cand.resolve()).lower()
+                resolved = cand.resolve()
+                key = str(resolved).lower() if os.name == "nt" else str(resolved)
                 if key not in seen:
                     seen.add(key)
-                    found.append(cand.resolve())
+                    found.append(resolved)
     return found
 
 
@@ -149,13 +151,24 @@ def find_chromium_executable() -> Path | None:
             if resolved:
                 candidates.append(Path(resolved))
 
+        # `playwright install chromium` does not add its browser to PATH.
+        # Probe files only: this helper may run inside Playwright's asyncio loop.
+        import glob
+
+        cache_root = Path(
+            os.getenv("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache" / "ms-playwright"))
+        ).expanduser()
+        for pattern in ("chromium-*/chrome-linux*/chrome", "chromium_headless_shell-*/chrome-linux*/headless_shell"):
+            for candidate in sorted(glob.glob(str(cache_root / pattern)), reverse=True):
+                candidates.append(Path(candidate))
+
     for exe in ("msedge", "chrome", "google-chrome", "chromium"):
         resolved = shutil.which(exe)
         if resolved:
             candidates.append(Path(resolved))
 
     for cand in candidates:
-        if cand.is_file():
+        if cand.is_file() and (os.name == "nt" or os.access(cand, os.X_OK)):
             return cand
     return None
 

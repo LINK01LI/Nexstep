@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Prune obsolete Windows installer assets from GitHub Releases.
+"""Prune obsolete installer assets from GitHub Releases.
 
 Policy:
  - Keep exactly the latest three semantic-version stable releases.
-- On those retained releases, keep only Nexstep-Setup-<version>.exe.
-  Technical assets live in separate <tag>-assets prereleases, never on user pages.
-- On older stable releases, delete all Windows .exe and technical assets.
-- Never delete the Release itself, release notes, Git tags or source archives.
-- Never touch draft releases, prereleases, or non-semver tags.
+ - On those retained releases, keep only canonical user-facing installers:
+   Nexstep-Setup-<version>.exe, Nexstep-<version>-x86_64.AppImage and
+   Nexstep_<version>_amd64.deb. Technical assets live in separate <tag>-assets
+   prereleases, never on user pages.
+ - On older stable releases, delete all Windows/Linux installers and technical assets.
+ - Never delete the Release itself, release notes, Git tags or source archives.
+ - Never touch draft releases, prereleases, or non-semver tags.
 
 Uses the GitHub REST API with urllib so it works with either GH_TOKEN or
 GITHUB_TOKEN in GitHub Actions. Deletes are idempotent: HTTP 404 means the
@@ -29,6 +31,7 @@ STABLE_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 LATEST_YML_RE = re.compile(r"^latest(?:[-_.].*)?\.ya?ml$", re.IGNORECASE)
 BLOCKMAP_RE = re.compile(r"\.blockmap$", re.IGNORECASE)
 TECHNICAL_ASSET_NAMES = {"SHA256SUMS.txt", "Nexstep-Edge-Extension.zip"}
+LINUX_INSTALLER_EXTENSIONS = (".appimage", ".deb")
 
 DEFAULT_REPO = "LINK01LI/Nexstep"
 DEFAULT_API_URL = "https://api.github.com"
@@ -62,6 +65,18 @@ def canonical_installer_name(tag: str) -> str | None:
         return None
     version = ".".join(match.groups())
     return f"Nexstep-Setup-{version}.exe"
+
+
+def canonical_linux_installer_names(tag: str) -> tuple[str, str] | None:
+    """Return the canonical (AppImage, deb) names emitted by electron-builder."""
+    match = STABLE_TAG_RE.fullmatch(tag.strip())
+    if not match:
+        return None
+    version = ".".join(match.groups())
+    return (
+        f"Nexstep-{version}-x86_64.AppImage",
+        f"Nexstep_{version}_amd64.deb",
+    )
 
 
 def legacy_nsis_name(tag: str, asset_name: str) -> str | None:
@@ -101,6 +116,12 @@ def is_windows_installer_asset(name: str) -> bool:
     return name.lower().endswith(".exe")
 
 
+def is_linux_installer_asset(name: str) -> bool:
+    """Treat Linux application packages as installers, never metadata sidecars."""
+
+    return name.lower().endswith(LINUX_INSTALLER_EXTENSIONS)
+
+
 def is_update_metadata_asset(name: str) -> bool:
     """Identify technical files that must stay off user-facing stable Releases."""
 
@@ -138,16 +159,23 @@ def plan_release_cleanup(
     for release in ranked[:keep]:
         tag = str(release["tag_name"])
         names = {str(asset.get("name") or "") for asset in release.get("assets") or []}
-        if canonical_installer_name(tag) not in names and not any(
+        canonical = canonical_installer_name(tag)
+        linux_names = canonical_linux_installer_names(tag) or ()
+        has_windows = canonical in names or any(
             legacy_nsis_name(tag, name) for name in names
-        ):
-            raise RuntimeError(f"{tag} has no recognizable NSIS installer; refusing cleanup")
+        )
+        has_linux = any(name in names for name in linux_names)
+        if not has_windows and not has_linux:
+            raise RuntimeError(
+                f"{tag} has no recognizable Windows or Linux installer; refusing cleanup"
+            )
 
     renames: list[AssetRename] = []
     deletions: list[AssetDeletion] = []
     for release in ranked:
         tag = str(release["tag_name"])
         canonical = canonical_installer_name(tag)
+        linux_names = set(canonical_linux_installer_names(tag) or ())
         is_retained = tag in retained_set
         assets = release.get("assets") or []
         names = {str(asset.get("name") or "") for asset in assets}
@@ -169,16 +197,30 @@ def plan_release_cleanup(
             name = str(asset.get("name") or "")
             if int(asset["id"]) in rename_ids:
                 continue
-            installer = is_windows_installer_asset(name)
+            windows_installer = is_windows_installer_asset(name)
+            linux_installer = is_linux_installer_asset(name)
+            installer = windows_installer or linux_installer
             metadata = is_update_metadata_asset(name)
             if not installer and not metadata:
                 continue
             if is_retained:
-                if installer and name == canonical:
+                if windows_installer and name == canonical:
                     continue
-                reason = "non-canonical Windows installer" if installer else "technical asset on user-facing Release"
+                if linux_installer and name in linux_names:
+                    continue
+                if windows_installer:
+                    reason = "non-canonical Windows installer"
+                elif linux_installer:
+                    reason = "non-canonical Linux installer"
+                else:
+                    reason = "technical asset on user-facing Release"
             else:
-                reason = "Windows installer" if installer else "stale update metadata"
+                if windows_installer:
+                    reason = "Windows installer"
+                elif linux_installer:
+                    reason = "Linux installer"
+                else:
+                    reason = "stale update metadata"
             deletions.append(
                 AssetDeletion(
                     tag=tag,
@@ -290,7 +332,7 @@ class GitHubClient:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Remove obsolete Windows installer and update metadata assets from "
+            "Remove obsolete Windows/Linux installer and update metadata assets from "
             "GitHub Releases without deleting Releases or Git tags."
         )
     )

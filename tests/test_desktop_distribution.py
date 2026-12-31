@@ -1,4 +1,4 @@
-"""Static distribution contracts for the Windows desktop installer and update channel."""
+"""Static distribution contracts for Windows and Linux desktop packages."""
 
 from __future__ import annotations
 
@@ -112,6 +112,27 @@ def test_nsis_installer_page_and_safe_data_pointer_contract() -> None:
             ), line
 
 
+def test_linux_package_and_scripts_contract() -> None:
+    pkg = _package()
+    build = pkg["build"]
+    assert build["linux"]["target"] == ["AppImage", "deb"]
+    assert build["linux"]["icon"] == "assets/icon.png"
+    assert build["linux"]["artifactName"] == "Nexstep-${version}-${arch}.${ext}"
+    assert build["linux"]["executableName"] == "nexstep"
+    assert "build:linux" in pkg["scripts"]
+    assert "libgtk-3-0" in build["deb"]["depends"]
+    assert "libasound2t64" in build["deb"]["depends"]
+    assert (_desktop() / "assets" / "icon.png").is_file()
+    root = _repo_root()
+    for name in ("install-ubuntu-deps.sh", "run-ubuntu.sh", "build-ubuntu.sh", "run-ubuntu-app.sh"):
+        script = root / "scripts" / name
+        assert script.is_file()
+        text = script.read_text(encoding="utf-8")
+        assert text.startswith("#!/usr/bin/env bash")
+        assert "set -euo pipefail" in text
+    assert ".venv/bin/python desktop/build_backend.py" in (root / "scripts" / "build-ubuntu.sh").read_text(encoding="utf-8")
+
+
 def test_paths_module_contract_no_disk_autoscan_and_no_data_mutation() -> None:
     src = (_desktop() / "paths.js").read_text(encoding="utf-8")
     assert "JOB_AUTO_ROOT" in src
@@ -146,6 +167,11 @@ def test_main_uses_paths_health_db_validation_and_update_config() -> None:
     assert "autoUpdater" not in src
     assert "quitAndInstall" not in src
     assert "shell.openExternal" in src
+    # WSL keeps splash, but avoids native opacity animation on frameless windows.
+    assert "const hasSplash = fs.existsSync(splashFile);" in src
+    assert "if (IS_WSL)" in src
+    assert "show: !hasSplash" in src
+    assert src.count("show: !hasSplash") == 1
 
 
 def test_update_config_single_stable_channel_strict_asset_and_url() -> None:
@@ -154,6 +180,9 @@ def test_update_config_single_stable_channel_strict_asset_and_url() -> None:
     assert "const GITHUB_OWNER = 'LINK01LI'" in src
     assert "const GITHUB_REPO = 'Nexstep'" in src
     assert "^Nexstep-Setup-(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.exe$" in src
+    assert "LINUX_INSTALLER_ASSET_PATTERN" in src
+    assert "AppImage|deb" in src
+    assert "platform: process.platform" in (_desktop() / "main.js").read_text(encoding="utf-8")
     assert "allowPrerelease: false" in src
     assert "unsupported_channel" in src
     assert "api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest" in src

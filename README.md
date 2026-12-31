@@ -6,12 +6,13 @@
   </p>
   <p>
     <a href="https://link01li.github.io/Nexstep/"><img src="https://img.shields.io/badge/Website-在线展示官网与视频-7c3aed?style=for-the-badge" alt="Official Showcase Website" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.5.1/Nexstep-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
-    <a href="https://github.com/LINK01LI/Nexstep/releases/tag/v1.5.1-assets"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.6.0/Nexstep-Setup-1.6.0.exe"><img src="https://img.shields.io/badge/Download-Windows%20.exe-2563eb?style=for-the-badge&logo=windows" alt="Download Windows Installer" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/download/v1.6.0/Nexstep_1.6.0_amd64.deb"><img src="https://img.shields.io/badge/Download-Ubuntu%20.deb-E95420?style=for-the-badge&logo=ubuntu" alt="Download Ubuntu deb" /></a>
+    <a href="https://github.com/LINK01LI/Nexstep/releases/tag/v1.6.0-assets"><img src="https://img.shields.io/badge/Extension-Edge%20%2F%20Chrome%20ZIP-0f766e?style=for-the-badge" alt="Download Edge Companion Extension" /></a>
     <a href="https://github.com/LINK01LI/Nexstep/issues"><img src="https://img.shields.io/badge/Feedback-功能许愿池-f59e0b?style=for-the-badge" alt="Feature Requests & Issues" /></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.5.1-121317?style=flat-square" alt="Version v1.5.1" />
+    <img src="https://img.shields.io/badge/Version-v1.6.0-121317?style=flat-square" alt="Version v1.6.0" />
     <img src="https://img.shields.io/badge/Desktop-Electron%20%2B%20FastAPI-2e1065?style=flat-square" alt="Electron + FastAPI" />
     <img src="https://img.shields.io/badge/Zero%20Key-采岗%2F初筛%2F排版全免费-059669?style=flat-square" alt="Zero Key Ready" />
     <img src="https://img.shields.io/badge/E2EE-AES--256--GCM-0f766e?style=flat-square" alt="AES-256-GCM" />
@@ -137,6 +138,39 @@ cd desktop && npm install && npx electron-builder --win nsis --publish never
 
 </details>
 
+## Ubuntu 24.04（Linux x86_64）
+
+Linux 版使用与 Windows 相同的 React 工作区、FastAPI 本地后端、SQLite 数据库、五套单页简历模板和浏览器伴侣扩展。打包产物为 `Nexstep-x.y.z-x86_64.AppImage`（免安装）和 `Nexstep_x.y.z_amd64.deb`（系统集成）；工作区默认位于 Electron `userData/workspace`，在 Ubuntu 通常为 `~/.config/job-auto-desktop/workspace`，也可用 `JOB_AUTO_ROOT` 指定独立目录。Linux 不读取 Windows 注册表、NSIS 数据目录指针或旧便携目录。
+
+### 从源码安装、运行和打包
+
+以下命令面向 Ubuntu **24.04.5 LTS / x86_64**；开发依赖为 Python 3.12+、Node.js 20+ 和 npm。脚本会创建项目内 `.venv`，不会使用 Windows 的 `.venv/Scripts`：
+
+```bash
+git clone https://github.com/LINK01LI/Nexstep.git
+cd Nexstep
+chmod +x scripts/*.sh
+./scripts/install-ubuntu-deps.sh  # apt：GTK/NSS/ALSA、python3-venv、中文字体等
+./scripts/run-ubuntu.sh          # 安装项目依赖、下载 Playwright Chromium 并启动 Electron
+```
+
+隔离验收或日常使用可显式指定工作区；不要把真实配置、密钥或求职数据库复制进构建目录：
+
+```bash
+JOB_AUTO_ROOT="$HOME/nexstep-demo-workspace" ./scripts/run-ubuntu.sh
+./scripts/build-ubuntu.sh        # 前端测试 + PyInstaller 后端 + AppImage/deb
+ls -lh desktop/dist/*.AppImage desktop/dist/*.deb
+```
+
+首次运行需要联网下载 npm/pip 依赖和 Playwright Chromium。普通打包运行无需 Python/Node；浏览器辅助采集和 PDF 需要系统 Chromium/Chrome，或通过 `JOB_AUTO_BROWSER_EXE=/absolute/path/to/chromium` 指定浏览器。Ubuntu 可用 `sudo apt install chromium-browser`（按系统源提供的过渡包指引安装）或安装 Google Chrome；未安装浏览器时，本地工作区、岗位管理和手动导入仍可使用，PDF/浏览器功能会明确报错。AppImage 若系统未提供 FUSE，可使用 `./Nexstep-x.y.z-x86_64.AppImage --appimage-extract-and-run`。**本机 WSL 推荐 deb**：AppImage 已构建，但其 WSL 解包/FUSE 冷启动 GUI 尚未完成稳定验收，不能与已实测的 deb 等同看待。
+
+### Linux 平台差异与边界
+
+- Linux 每日邮件使用 **systemd 用户定时器**（`nexstep-daily-email.timer` / `.service`），保存设置时执行 `systemctl --user daemon-reload` 并启用；关闭时禁用。时间按 `Asia/Shanghai` 解释，`Persistent=true` 补跑关机期间错过的任务，页面显示真实启用状态和下次触发时间。需要可用的 systemd 用户会话；精简容器/WSL 未启用用户总线时会明确报错，不会伪报保存成功。AppImage 的临时后端不能支撑持久定时任务，会提示改用本版本 deb 安装。托盘和系统通知由 Electron/桌面环境提供，在无系统托盘的桌面中行为取决于所用 shell 扩展。
+- 浏览器采集与 PDF 使用 Playwright Chromium；Windows 上仍优先 Edge，Linux 不请求 `msedge`。浏览器扩展可在 Chromium/Chrome 手动加载，登录、验证码和最终投递始终由用户处理。
+- WSL2 需要 WSLg（`DISPLAY` / `WAYLAND_DISPLAY`）才能显示 GUI。已针对本机 Electron 45 软件 GL 兼容性加入 **仅 WSL** 的 `llvmpipe + in-process-gpu + disable-gpu-compositing + SwiftShader` 回退；普通 Ubuntu 桌面不启用。可用 `NEXSTEP_WSL_SOFTWARE_RENDERING=0` 关闭回退。WSL 保留完整 splash 动画，仅将易触发 WSLg 问题的原生窗口透明度交叉淡化改为确定性的显示、聚焦与销毁切换；Windows 和普通 Ubuntu 保持交叉淡化。AppImage 在 WSL 脚本中默认解包运行以避免 FUSE 初始化差异；启动脚本默认给后端 120 秒冷启动时间（可用 `JOB_AUTO_BACKEND_TIMEOUT_MS` 调整）；使用 `./scripts/run-ubuntu-app.sh /opt/Nexstep/nexstep`（deb）或 `./scripts/run-ubuntu-app.sh ./Nexstep-x.y.z-x86_64.AppImage`。无桌面的服务器可在该命令前加 `xvfb-run -a -s '-screen 0 1440x1000x24'` 验证；Linux 版本不保证 Windows 的窗口叠加图标和安装向导数据迁移体验完全一致。
+- 应用内更新只接受当前平台、同版本、x86_64 的严格命名资产；Windows 继续只接受 `Nexstep-Setup-x.y.z.exe`，不会互相下载安装包。
+
 ---
 
 ## 详尽使用指南
@@ -214,9 +248,9 @@ Job-auto/
 ├── desktop/                    # Electron 桌面壳、系统托盘、闪屏页、图标资源与打包配置
 │   ├── assets/                 # App 图标（icon.png / icon.ico / icon.svg）
 │   ├── main.js / preload.js / splash.html / build_backend.py
-│   └── package.json            # electron-builder Windows NSIS 经典安装向导打包定义
+│   └── package.json            # electron-builder Windows NSIS / Linux AppImage + deb 打包定义
 ├── extensions/
-│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.5.1：采岗采集 + 辅助预填）
+│   └── job_auto_collector/     # Edge/Chrome 伴侣扩展（v1.6.0：采岗采集 + 辅助预填）
 ├── deploy/
 │   └── cloudflare-worker/      # Cloudflare Workers 零知识加密中转脚本与部署指南
 ├── config/                     # 仅包含脱敏示例配置（user_config.example.yaml / extensions.example.yaml）

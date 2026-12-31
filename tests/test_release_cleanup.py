@@ -231,6 +231,8 @@ def _all_assets(version: str, base_id: int) -> list[dict[str, Any]]:
         _asset(f"Nexstep-Setup-{version}.exe.blockmap", base_id + 3),
         _asset("Nexstep-Edge-Extension.zip", base_id + 4),
         _asset("SHA256SUMS.txt", base_id + 5),
+        _asset(f"Nexstep-{version}-x86_64.AppImage", base_id + 6),
+        _asset(f"Nexstep_{version}_amd64.deb", base_id + 7),
     ]
 
 
@@ -243,7 +245,16 @@ def test_semver_order_keeps_latest_three_and_only_deletes_installer_assets(
         _release(11, "v1.10.0", _all_assets("1.10.0", 1100)),
         _release(8, "v1.8.0", _all_assets("1.8.0", 800)),
         _release(7, "v1.7.0", _all_assets("1.7.0", 700)),
-        _release(99, "v99.0.0-rc.1", [_asset("Nexstep-99.0.0.exe", 9900)], prerelease=True),
+        _release(
+            99,
+            "v99.0.0-rc.1",
+            [
+                _asset("Nexstep-99.0.0.exe", 9900),
+                _asset("Nexstep_99.0.0_amd64.deb", 9901),
+                _asset("latest-linux.yml", 9902),
+            ],
+            prerelease=True,
+        ),
         _release(98, "v99.1.0", [_asset("Nexstep-99.1.0.exe", 9800)], draft=True),
         _release(97, "nightly", [_asset("Nexstep-nightly.exe", 9700)]),
     ]
@@ -261,14 +272,21 @@ def test_semver_order_keeps_latest_three_and_only_deletes_installer_assets(
         version = tag.removeprefix("v")
         assert handle.asset_names(tag) == {
             f"Nexstep-Setup-{version}.exe",
+            f"Nexstep-{version}-x86_64.AppImage",
+            f"Nexstep_{version}_amd64.deb",
         }
 
     # Older stable release and notes remain, without application/technical assets.
     assert handle.release("v1.7.0")["body"] == "release notes for v1.7.0"
     assert handle.asset_names("v1.7.0") == set()
 
-    # Draft, prerelease and non-semver releases are never touched.
-    assert handle.asset_names("v99.0.0-rc.1") == {"Nexstep-99.0.0.exe"}
+    # Draft, prerelease and non-semver releases are never touched, including
+    # technical assets on the <tag>-assets prerelease.
+    assert handle.asset_names("v99.0.0-rc.1") == {
+        "Nexstep-99.0.0.exe",
+        "Nexstep_99.0.0_amd64.deb",
+        "latest-linux.yml",
+    }
     assert handle.asset_names("v99.1.0") == {"Nexstep-99.1.0.exe"}
     assert handle.asset_names("nightly") == {"Nexstep-nightly.exe"}
 
@@ -306,8 +324,13 @@ def test_current_tag_never_creates_a_fourth_installer_release(
     assert exit_code == 0
     assert "Retained stable releases: v1.9.0, v1.8.0, v1.7.0" in capsys.readouterr().out
     assert handle.asset_names("v1.6.0") == set()
-    # The retained v1.7.0 release loses only its non-canonical portable EXE.
-    assert handle.asset_names("v1.7.0") == {"Nexstep-Setup-1.7.0.exe"}
+    # The retained v1.7.0 release keeps its canonical Windows and Linux installers
+    # and loses only its non-canonical portable EXE and technical assets.
+    assert handle.asset_names("v1.7.0") == {
+        "Nexstep-Setup-1.7.0.exe",
+        "Nexstep-1.7.0-x86_64.AppImage",
+        "Nexstep_1.7.0_amd64.deb",
+    }
     # The older v1.5.0 release remains, but all installer/update assets are removed.
     assert handle.asset_names("v1.5.0") == set()
 
@@ -332,10 +355,12 @@ def test_dry_run_lists_deletions_without_sending_delete_requests(
     output = capsys.readouterr().out
     assert "[dry-run] would delete v1.9.0/Nexstep-1.9.0.exe" in output
     assert "[dry-run] would delete v1.6.0/Nexstep-Setup-1.6.0.exe" in output
+    assert "[dry-run] would delete v1.6.0/Nexstep-1.6.0-x86_64.AppImage" in output
+    assert "[dry-run] would delete v1.6.0/Nexstep_1.6.0_amd64.deb" in output
     assert "[dry-run] would delete v1.6.0/latest.yml" in output
     assert handle.state.asset_delete_attempts == []
     assert all(method == "GET" for method, _, _ in handle.state.requests)
-    assert len(handle.asset_names("v1.6.0")) == 6
+    assert len(handle.asset_names("v1.6.0")) == 8
 
 
 def test_delete_404_is_idempotent_and_does_not_delete_release(
@@ -356,7 +381,7 @@ def test_delete_404_is_idempotent_and_does_not_delete_release(
     first_output = capsys.readouterr().out
     assert first_exit == 0
     assert "Already absent (404): v1.0.0/Nexstep-Setup-1.0.0.exe" in first_output
-    assert "Cleanup complete: 5 asset(s) deleted, 1 absent." in first_output
+    assert "Cleanup complete: 7 asset(s) deleted, 1 absent." in first_output
     assert handle.release("v1.0.0")["body"] == "release notes for v1.0.0"
     # Asset 100 stays in the fake server's stale snapshot because its DELETE returned 404.
     remaining_real_assets = {
@@ -430,6 +455,19 @@ def test_tag_and_update_metadata_matchers() -> None:
     for name in ("Nexstep-Edge-Extension.zip", "SHA256SUMS.txt"):
         assert prune.is_update_metadata_asset(name), name
     assert not prune.is_update_metadata_asset("notes.md")
+    assert prune.canonical_linux_installer_names("v1.10.0") == (
+        "Nexstep-1.10.0-x86_64.AppImage",
+        "Nexstep_1.10.0_amd64.deb",
+    )
+    assert prune.canonical_linux_installer_names("v1.2.3-beta.1") is None
+    for name in ("Nexstep-1.10.0-x86_64.AppImage", "Nexstep_1.10.0_amd64.deb"):
+        assert prune.is_linux_installer_asset(name), name
+    for name in (
+        "Nexstep-1.10.0-x86_64.AppImage.zsync",
+        "Nexstep_1.10.0_amd64.deb.asc",
+        "notes.md",
+    ):
+        assert not prune.is_linux_installer_asset(name), name
 
 
 def test_legacy_nsis_is_renamed_without_uploading_technical_assets(
@@ -448,4 +486,85 @@ def test_legacy_nsis_is_renamed_without_uploading_technical_assets(
     assert handle.asset_names("v1.3.0") == {"Nexstep-Setup-1.3.0.exe"}
     assert "Renamed v1.3.0/Nexstep.Setup.1.3.0.exe" in capsys.readouterr().out
     assert all(method != "POST" for method, _, _ in handle.state.requests)
+    assert handle.state.forbidden_mutations == []
+
+
+def test_retained_release_keeps_canonical_linux_assets_and_unrelated_files(
+    github_server: Callable[..., _ServerHandle],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    releases = [
+        _release(12, "v1.12.0", [
+            _asset("Nexstep-Setup-1.12.0.exe", 1200),
+            _asset("Nexstep-1.12.0-x86_64.AppImage", 1201),
+            _asset("Nexstep_1.12.0_amd64.deb", 1202),
+            _asset("Nexstep-1.12.0-arm64.AppImage", 1203),
+            _asset("Nexstep_1.12.0_i386.deb", 1204),
+            _asset("Nexstep-1.11.0-x86_64.AppImage", 1205),
+            _asset("Nexstep_1.11.0_amd64.deb", 1206),
+            _asset("Nexstep-1.12.0-x86_64.AppImage.zsync", 1207),
+            _asset("Nexstep_1.12.0_amd64.deb.asc", 1208),
+            _asset("notes.md", 1209),
+            _asset("latest-linux.yml", 1210),
+            _asset("SHA256SUMS.txt", 1211),
+        ]),
+        _release(11, "v1.11.0", [_asset("Nexstep-Setup-1.11.0.exe", 1100)]),
+        _release(10, "v1.10.0", [_asset("Nexstep-Setup-1.10.0.exe", 1000)]),
+    ]
+    handle = github_server(releases)
+
+    assert prune.main(["--repo", REPO, "--api-url", handle.url]) == 0
+    output = capsys.readouterr().out
+    # Canonical Linux installers survive; stale-version and non-canonical Linux
+    # packages and technical assets are removed; unrelated sidecars stay.
+    assert handle.asset_names("v1.12.0") == {
+        "Nexstep-Setup-1.12.0.exe",
+        "Nexstep-1.12.0-x86_64.AppImage",
+        "Nexstep_1.12.0_amd64.deb",
+        "Nexstep-1.12.0-x86_64.AppImage.zsync",
+        "Nexstep_1.12.0_amd64.deb.asc",
+        "notes.md",
+    }
+    assert "non-canonical Linux installer" in output
+    assert "technical asset on user-facing Release" in output
+    assert handle.state.forbidden_mutations == []
+
+
+def test_retained_release_with_only_canonical_linux_assets_is_supported(
+    github_server: Callable[..., _ServerHandle],
+) -> None:
+    releases = [
+        _release(20, "v1.20.0", [
+            _asset("Nexstep-1.20.0-x86_64.AppImage", 2001),
+            _asset("Nexstep_1.20.0_amd64.deb", 2002),
+            _asset("latest-linux.yml", 2003),
+        ]),
+    ]
+    handle = github_server(releases)
+
+    assert prune.main(["--repo", REPO, "--api-url", handle.url]) == 0
+    assert handle.asset_names("v1.20.0") == {
+        "Nexstep-1.20.0-x86_64.AppImage",
+        "Nexstep_1.20.0_amd64.deb",
+    }
+    assert handle.state.forbidden_mutations == []
+
+
+def test_retained_release_without_recognizable_installer_refuses_cleanup(
+    github_server: Callable[..., _ServerHandle],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    releases = [
+        _release(30, "v1.30.0", [
+            _asset("Nexstep-1.30.0-linux.tar.gz", 3001),
+            _asset("latest-linux.yml", 3002),
+        ]),
+        _release(29, "v1.29.0", [_asset("Nexstep-Setup-1.29.0.exe", 2900)]),
+    ]
+    handle = github_server(releases)
+
+    assert prune.main(["--repo", REPO, "--api-url", handle.url]) == 1
+    captured = capsys.readouterr()
+    assert "no recognizable Windows or Linux installer" in captured.err
+    assert handle.state.asset_delete_attempts == []
     assert handle.state.forbidden_mutations == []

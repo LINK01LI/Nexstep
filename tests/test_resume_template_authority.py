@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+import unicodedata
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -280,7 +281,7 @@ def test_ats_template_renders_strict_single_a4_page_with_demo_data(tmp_path: Pat
     box = reader.pages[0].mediabox
     assert abs(float(box.width) - 595.28) < 2
     assert abs(float(box.height) - 841.89) < 2
-    extracted = reader.pages[0].extract_text() or ""
+    extracted = unicodedata.normalize("NFKC", reader.pages[0].extract_text() or "")
     for expected in [
         "张示例",
         "示例财经大学",
