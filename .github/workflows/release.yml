@@ -328,7 +328,7 @@ jobs:
             > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Upload GitHub Release assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -388,7 +388,7 @@ jobs:
           ], check=True)
           PY
       - name: Upload separate technical resource assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
